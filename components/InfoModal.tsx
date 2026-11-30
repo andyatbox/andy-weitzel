@@ -112,12 +112,17 @@ function ResumeBody() {
     <>
       <div className="mt-8 space-y-4 text-lg leading-relaxed text-black md:text-xl">
         <p>
-          Creative Director with more than 20 years of experience leading
-          teams, developing strategies, and creating award-winning digital and
-          experiential work for clients ranging from startups to Fortune 50
-          companies. As a full-stack developer, I keep the creative vision
-          connected to the build from concept through launch, using emerging
-          technology and AI workflows along the way.
+          I’m a creative director with more than 20 years of experience in
+          branding and integrated marketing. I’ve led teams, developed
+          strategies, and created award-winning digital and experiential work
+          for clients ranging from startups to Fortune 50 companies. As a
+          full-stack developer, I keep the creative vision connected to the
+          build from concept through launch.
+        </p>
+        <p>
+          I currently serve as Creative Director and Chief Creative Officer at
+          Box Creative, a marketing studio, and Dayworker, a tech startup that
+          connects blue-collar workers with jobs.
         </p>
       </div>
 
@@ -125,88 +130,76 @@ function ResumeBody() {
         <Job
           title="Chief Creative Officer, Creative Director"
           org="Box Creative"
-          meta="June 2007 — Present • Manhattan & Queens • www.box.biz"
+          meta="June 2007 — Present • www.box.biz"
         >
           <p>
-            Co-founder and hands-on Creative Director at Box Creative, an
-            award-winning design firm and digital studio. In the first year,
-            he secured immersive 3D projects for Pepsi and MoMA PS1, laying
-            the groundwork for nearly two decades of work with Fortune 50
-            companies and startups.
+            I co-founded Box Creative, an award-winning NYC design firm and
+            digital studio, and secured projects for Pepsi and MoMA PS1 in our
+            first year. Those early projects laid the foundation for nearly two
+            decades of work with clients ranging from Fortune 50 companies to
+            startups. As a hands-on creative director, I led teams, shaped
+            integrated marketing strategies, and worked directly on campaigns
+            across print, digital, motion, emerging technology, and live
+            activations. My work spanned copywriting and full-stack
+            development, as well as developing audience insights to inform
+            social media strategy and integrating AI into creative workflows.
           </p>
-          <ul className="list-disc space-y-2 pl-5 marker:text-black/50">
-            <li>
-              Set creative direction and brand strategy for integrated
-              campaigns across print, digital, motion, emerging tech, and live
-              activations.
-            </li>
-            <li>
-              Lead client relationships, new business, operations, and teams.
-              Manage projects from scope to delivery.
-            </li>
-            <li>
-              Develop applications using modern web technologies and emerging
-              technology integrations.
-            </li>
-            <li>Write campaign copy and manage social content and execution.</li>
-          </ul>
         </Job>
 
         <Job
           title="Chief Creative Officer, Creative Director"
           org="Dayworker"
-          meta="January 2023 — Present • NYC & LI • www.dayworker.co"
+          meta="January 2023 — Present • www.dayworker.co"
         >
           <p>
-            Built the Dayworker brand and continue to evolve it across the app,
-            website, and campaigns. Lead all marketing and advertising, and
-            guide the art director and production team from concept through
-            delivery. Set the UX direction for the development team and build
-            front-end applications in React, Next.js, and other web
-            technologies.
+            I built the Dayworker brand and guided its evolution across the
+            native apps and website. I led the team across brand and product
+            strategy, design, integrated marketing, and advertising campaigns.
+            I set the UX direction for the engineers, built front-end
+            applications with React and Next.js, and integrated AI into the
+            product.
           </p>
         </Job>
 
         <Job
           title="Art Director"
           org="Asphalt Jungle"
-          meta="June 2005 — May 2007 • Manhattan"
+          meta="June 2005 — May 2007"
         >
           <p>
             Provided design, web development, production, illustration, and
             animation for a national client roster including Hanes, working
             across both digital and traditional media. Began as a Senior
-            Designer and was promoted to Art Director in 2006. The business
-            closed in 2007.
+            Designer and promoted to Art Director.
           </p>
         </Job>
 
         <Job
           title="Senior Designer"
           org="Flight Design Communications"
-          meta="January 2004 — May 2005 • Queens"
+          meta="January 2004 — May 2005"
         >
           <p>
-            Designed and produced print, packaging, and point-of-sale work for
-            major brands including Reebok, with additional contributions in web
-            design and development.
+            Design and production across print, packaging, and point-of-sale
+            for major brands including Reebok.
           </p>
         </Job>
       </Section>
 
       <Section title="Skills & Expertise">
-        {/* The PDF prints this list beside the profile on page one rather
-            than down here — a second column the sheet doesn’t have. It is
-            the same list either way, and it absorbed the old Strategic
-            block, which is why that one is gone. */}
+        {/* The PDF used to print this list beside the profile on page one,
+            above the jobs, where a résumé parser would reach it first; it
+            now sits here, in the order the sheet has always shown it. One
+            repeat is dropped from each list below — Project Management and
+            Prompt engineering are each named twice in the source. */}
         <Skill title="Creative Leadership">
           Creative Direction, Art Direction, Brand Strategy, Integrated
           Campaigns, Experiential Marketing, Visionary Strategist, Campaign &
           Marketing Strategy, Team Leadership, Brand Visual Identity, Project
           Management, AI Prompt Engineer, AI Workflows, Application Development
-          Direction, Social Media Marketing, Print / Packaging QC, Media & Ad
-          Ops, Budget Steward, Copywriting, Creative Operations, New Business
-          Development
+          Direction, Social Media Marketing, Print and Packaging QC, Media &
+          Ad Ops, Budget Steward, Copywriting, Creative Operations, New
+          Business Development
         </Skill>
         <Skill title="Creative Tools">
           <p>
@@ -223,14 +216,11 @@ function ResumeBody() {
           Agentic Full-Stack Development (Claude Code, OpenAI Codex), VS Code,
           Xcode, Google Web Designer, Nova
         </Skill>
-        <Skill title="Generative AI">
+        <Skill title="Generative &amp; Applied AI">
           Prompt engineering, Multimodal AI, AI Image and Video Generation,
           AI-assisted Creative Production, Rapid Prototyping, Presentation and
-          Proposal Decks
-        </Skill>
-        <Skill title="Applied AI">
-          Conversational AI, AI agent integration, Workflow automation, Model
-          evaluation, Prompt engineering
+          Proposal Decks, Conversational AI, AI agent integration, Workflow
+          automation, Model evaluation
         </Skill>
         <Skill title="Coding Languages">
           <p>
@@ -243,10 +233,15 @@ function ResumeBody() {
             Doubleclick, QA-certified)
           </p>
         </Skill>
-        <Skill title="CMS Platforms">
-          Sanity (Headless CMS), Drupal, WordPress, Shopify
+        <Skill title="Management Tools">
+          <p>
+            <span className={LABEL}>CMS</span> — Sanity (Headless CMS), Drupal,
+            WordPress, Shopify, Webflow
+          </p>
+          <p className="mt-1.5">
+            <span className={LABEL}>Network</span> — Slack, Linear, Asana
+          </p>
         </Skill>
-        <Skill title="Management Tools">Slack, Linear, Asana</Skill>
       </Section>
 
       <Section title="Awards">
@@ -287,7 +282,7 @@ function ResumeBody() {
 
       <Section title="Education">
         <div>
-          <h4 className={ITEM}>Columbus College of Art and Design</h4>
+          <h4 className={ITEM}>Columbus College of Art &amp; Design</h4>
           <p className="mt-1.5">
             <span className={LABEL}>Bachelor of Fine Arts (BFA)</span>
             <span className="ml-2 font-sans-copy text-sm text-black">
