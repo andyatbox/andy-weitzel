@@ -22,7 +22,9 @@ interface ScrollHintProps {
 const DISMISS_PX = 40;
 // Where the hint starts, below the nav column it now hangs from: the column
 // is inset 20px and holds three 44px buttons with 8px between them, so it
-// ends at 168px. A gap under that, and the hint begins.
+// ends at 168px. A gap under that, and the hint begins. It takes that same
+// inset and that same 44px width (`right-5 w-11`), so the two share a centre
+// line rather than nearly sharing one.
 const HINT_TOP = 196;
 // How tall a box it is rotated inside. The row is about 160px long, and
 // rotation happens about its centre — so without a box of its own the hint
@@ -75,7 +77,7 @@ export default function ScrollHint({
   return (
     <div
       aria-hidden
-      className="pointer-events-none fixed right-0 z-10 hidden w-16 items-center justify-center text-black/70 md:flex"
+      className="pointer-events-none fixed right-5 z-10 hidden w-11 items-center justify-center text-black/70 md:flex"
       style={{
         top: HINT_TOP,
         height: HINT_HEIGHT,

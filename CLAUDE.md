@@ -8,7 +8,7 @@ Site is currently **noindex'd** (`app/layout.tsx` + `public/robots.txt`) while
 content is being finished — remove both before public launch.
 
 **One portfolio.** There were two, Experiential and Branding, with a switcher
-between them; they were merged into a single list at `/portfolio` on
+between them; they were merged into a single list, now at `/work`, on
 2026-11-30. The split asked a visitor to choose a category before seeing any
 work, and the tag filter answers that question better. Everything the old
 shape needed — the switch animation, the per-portfolio remount, the pills in
@@ -266,10 +266,11 @@ back is the git tag `pre-single-portfolio`**, not a flag.
 - **`components/project/`** — the full-screen project detail overlay
   (`ProjectModal`), its image/video slider (`ProjectGallery`), portable-text
   rendering, multi-column layout, `ScrollHint` — "SCROLL" turned a quarter
-  turn, hanging under the nav column at the right edge (it used to sit
-  centred on the *left*, which is where the nav was; it is given a box of its
-  own to rotate inside, or half its length would spread back up into the
-  buttons) — and `ProjectStrip` — the looping prev/next
+  turn, hanging under the nav column at the right edge on that column's own
+  inset and width (`right-5 w-11`), so the two share a centre line. It used
+  to sit centred on the *left*, which is where the nav was, and it is given a
+  box of its own to rotate inside, or half its length would spread back up
+  into the buttons — and `ProjectStrip` — the looping prev/next
   teaser strip fixed along the bottom (scroll/drag, recentres after 3s idle).
   Its thumbs grow on hover, and always where there is no hover to ask with:
   portrait, or a landscape screen 1200px or taller. A phone held upright gets
@@ -383,12 +384,14 @@ back is the git tag `pre-single-portfolio`**, not a flag.
   `lib/tags.ts`). Gallery `imagesSlide` entries (multi-image uploads) are
   flattened into single slides here, so nothing downstream knows about them.
 - **`lib/routes.ts`** — every URL on the site and the one place that maps
-  between them and app state: `/`, `/portfolio`, `/portfolio/<slug>`, and
+  between them and app state: `/`, `/work`, `/work/<slug>`, and
   `?panel=resume|contact|reel` for the three overlays (a query, so an overlay
   keeps whatever page it was opened over, and back closes it rather than
-  leaving the page). `LEGACY_PATHS` / `legacyRedirect` carry the old
-  `/experiential/<slug>` and `/branding/<slug>` addresses over with a 307:
-  the projects did not move, and a link someone was given should not 404.
+  leaving the page). `LEGACY_PATHS` / `legacyRedirect` carry *every* segment
+  the work has lived under — `/experiential`, `/branding` and the
+  `/portfolio` the merge first used — over with a 307: the projects never
+  moved, and a link someone was given should not 404. Add to that list rather
+  than replacing it whenever the path changes again.
   Also the document titles. No `"use client"`: the route segment reads it on
   the server.
 - **`app/[[...path]]/page.tsx`** — *every* address resolves to this one page

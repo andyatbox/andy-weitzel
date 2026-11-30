@@ -4,9 +4,9 @@ import { PORTFOLIO_LABEL } from "./portfolioMeta";
  * Every URL on the site, in one place:
  *
  *   /                            the landing gate
- *   /portfolio                   the work
- *   /portfolio/<slug>            one project
- *   /portfolio?panel=resume      an overlay, over the page it was opened from
+ *   /work                        the work
+ *   /work/<slug>                 one project
+ *   /work?panel=resume           an overlay, over the page it was opened from
  *
  * Plain data and plain functions, deliberately with no "use client": the
  * route segment reads this on the server to tell a real URL from a 404 and to
@@ -19,16 +19,22 @@ import { PORTFOLIO_LABEL } from "./portfolioMeta";
  * one should carry where it was opened from.
  */
 
-/** The one segment the work lives under. */
-export const PORTFOLIO_PATH = "portfolio";
+/** The one segment the work lives under. Short because it is typed and read
+ *  more than anything else here — it is in every project's address. */
+export const PORTFOLIO_PATH = "work";
 
 /**
- * Where the two old portfolios used to live. Kept because links to them were
+ * Every segment the work has lived under: the two old portfolios, and the
+ * `/portfolio` the merge first put them at. Kept because links to them were
  * sent out — a project's address is the thing anyone actually shares — and a
  * 404 is a poor answer to a link that was right when it was given. The route
  * segment redirects these; nothing in the app ever produces one.
  */
-export const LEGACY_PATHS: readonly string[] = ["experiential", "branding"];
+export const LEGACY_PATHS: readonly string[] = [
+  "experiential",
+  "branding",
+  "portfolio",
+];
 
 /** The three overlays that can sit over any page. */
 export type Panel = "resume" | "contact" | "reel";
