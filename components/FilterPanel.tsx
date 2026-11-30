@@ -5,8 +5,15 @@ import { tagLabel } from "@/lib/tags";
 
 /**
  * What takes the rail's place while the gallery is in grid form: a header
- * carrying the close X at the left and Reset at the right, then every tag the
- * portfolio in front of you actually carries, as pills.
+ * carrying the way back at the left and Reset at the right, then every tag
+ * the portfolio in front of you actually carries, as pills.
+ *
+ * The way back is an arrow, not a close X and not "Apply". Nothing here is
+ * staged — the grid reflows under the panel as each pill is touched — so
+ * "Apply" would promise a step that has already happened, and an X reads as
+ * "discard", which is the opposite of what it does: the tags stay on. An
+ * arrow only says where it goes, which is back to the strip, and it is the
+ * same arrow the open project uses to return to the gallery.
  *
  * It is laid out by the menu rather than by itself — the pill sizes and the
  * left padding are passed in — because the two panels occupy the same
@@ -54,21 +61,22 @@ export default function FilterPanel({
         <button
           type="button"
           onClick={onClose}
-          aria-label="Close filters"
+          aria-label="Back to the gallery"
           className="flex shrink-0 items-center justify-center rounded-full border border-white/30 text-white transition-colors hover:border-white hover:bg-white hover:text-black"
           style={{ width: closeSize, height: closeSize }}
         >
           <svg
-            width={Math.round(closeSize * 0.42)}
-            height={Math.round(closeSize * 0.42)}
+            width={Math.round(closeSize * 0.46)}
+            height={Math.round(closeSize * 0.46)}
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
             strokeWidth="2"
             strokeLinecap="round"
+            strokeLinejoin="round"
           >
-            <line x1="5" y1="5" x2="19" y2="19" />
-            <line x1="19" y1="5" x2="5" y2="19" />
+            <line x1="19" y1="12" x2="5" y2="12" />
+            <polyline points="12 19 5 12 12 5" />
           </svg>
         </button>
         {/* Dimmed rather than hidden when nothing is on: a control that comes

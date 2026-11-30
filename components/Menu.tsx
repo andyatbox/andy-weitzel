@@ -1,29 +1,30 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  LABELS,
-  PORTFOLIO_IDS,
-  type PortfolioId,
-  type PortfolioItem,
-} from "@/lib/portfolios";
-import type { ScrollEngine } from "@/lib/ScrollEngine";
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import type { PortfolioItem } from "@/lib/portfolios";
+import { shouldLoop, type ScrollEngine } from "@/lib/ScrollEngine";
 import type { ViewportState } from "@/lib/useViewport";
 import LogoMark from "./LogoMark";
 import NameWheel from "./NameWheel";
 import Pill from "./Pill";
 import FilterPanel from "./FilterPanel";
-import { railMetrics } from "@/lib/rail";
+import { railMetrics, railWidth } from "@/lib/rail";
 
 interface MenuProps {
-  portfolio: PortfolioId;
+  /** What the tags let through — the list, and what the count counts. */
   items: PortfolioItem[];
+  /** The whole portfolio, so the count can say when it is showing all of it. */
+  totalCount: number;
   isLandscape: boolean;
   viewport: ViewportState;
   engine: ScrollEngine;
-  dimmed: boolean;
   intro: boolean;
-  onSelectPortfolio: (id: PortfolioId) => void;
   onSelectItem: (index: number) => void;
   // Prev/next chevrons: ±1 teaser, no wheel or drag involved.
   onStepItem: (delta: number) => void;
@@ -171,12 +172,16 @@ function LogoButton({
 // layer, not per-item opacity; portrait has no dissolve at all.
 const FADE_ZERO = 6;
 
-/** Nearest-wrap placement of node `k` against continuous scroll `progress`. */
-function place(k: number, progress: number, total: number) {
-  let p = k - progress;
-  p = ((p % total) + total) % total;
-  if (p > total / 2) p -= total;
-  return p;
+/**
+ * Placement of node `k` against continuous scroll `progress`, in item steps:
+ * the nearest wrapped copy while the list loops, or simply where it is once
+ * it has two ends.
+ */
+function place(k: number, progress: number, total: number, wrap: boolean) {
+  const p = k - progress;
+  if (!wrap) return p;
+  const m = ((p % total) + total) % total;
+  return m > total / 2 ? m - total : m;
 }
 
 /**
@@ -221,14 +226,12 @@ function StepButton({
 }
 
 export default function Menu({
-  portfolio,
   items,
+  totalCount,
   isLandscape,
   viewport,
   engine,
-  dimmed,
   intro,
-  onSelectPortfolio,
   onSelectItem,
   onStepItem,
   onOpenInfo,
@@ -316,7 +319,13 @@ export default function Menu({
   // so items dissolve before they'd ever jump from one end to the other.
   // A filter can in principle leave nothing to list; the strip is then
   // empty rather than a division by zero.
-  const reps = n === 0 ? 0 : Math.max(1, Math.ceil((2 * FADE_ZERO + 1) / n));
+  // A short list is not looped: with three projects a visitor can see the
+  // same title twice at once, which reads as a fault rather than as an
+  // endless list. It then runs from the first item centred to the last
+  // item centred, with nothing beyond either. The engine is told the same
+  // thing (see Gallery), so the two stay locked.
+  const looping = shouldLoop(n);
+  const reps = n === 0 ? 0 : looping ? Math.max(1, Math.ceil((2 * FADE_ZERO + 1) / n)) : 1;
   const total = reps * n;
   const nodes = useMemo(
     () => Array.from({ length: total }, (_, k) => ({ key: k, item: k % n })),
@@ -419,6 +428,7 @@ export default function Menu({
       }
       const H = total_H;
       const ET = reps * H; // wrap period in px (matches the node strip length)
+      const wrap = looping;
 
       // Pixel scroll position that should sit at the viewport center. At an
       // integer progress the active item is centered; between two items it
@@ -428,17 +438,18 @@ export default function Menu({
       const hI = advance[mod(iI, N)];
       const hI1 = advance[mod(iI + 1, N)];
       const cumCenterI = Math.floor(iI / N) * H + prefix[mod(iI, N)] + hI / 2;
-      const S = mod(cumCenterI + frac * (hI / 2 + hI1 / 2), ET);
+      const raw = cumCenterI + frac * (hI / 2 + hI1 / 2);
+      const S = wrap ? mod(raw, ET) : raw;
 
       for (let k = 0; k < total; k++) {
         const el = rowRefs.current[k];
         if (!el) continue;
         // Linear center of this node, then nearest wrapped copy around S.
         const Lk = Math.floor(k / N) * H + prefix[k % N] + advance[k % N] / 2;
-        const pPx = mod(Lk - S + ET / 2, ET) - ET / 2;
+        const pPx = wrap ? mod(Lk - S + ET / 2, ET) - ET / 2 : Lk - S;
         // Fade/underline stay keyed to item-step distance (consistent count
         // of visible items), independent of the variable pixel spacing.
-        const stepP = place(k, progress, total);
+        const stepP = place(k, progress, total, wrap);
         el.style.transform = `translateY(calc(-50% + ${pPx}px))`;
         // Landscape dissolves rows toward the panel edges, so the ones the
         // mask has taken to nothing must stop answering clicks — and only
@@ -477,6 +488,7 @@ export default function Menu({
     isLandscape,
     n,
     reps,
+    looping,
     baseRow,
     ROW_GAP,
   ]);
@@ -538,12 +550,14 @@ export default function Menu({
   ];
 
   const filterCount = selectedTags.length;
-  // The button that turns the strip into the grid. Small, and set apart from
-  // the pills: those four choose *what* you are looking at, this one changes
-  // how it is laid out, and a fifth pill in the same row kept reading as a
-  // third portfolio. The icon is the grid it opens — four cells in a cell's
-  // own proportion, not squares, so it reads as this layout rather than as a
-  // generic apps menu.
+  // One control where there were three. The button that turns the strip into
+  // the grid stands exactly where the Experiential and Branding pills used
+  // to, at their size, and it carries the count rather than having a label
+  // beside it: how much work is on screen is what anyone who has just
+  // touched a tag wants to know, and a number sitting next to a button is
+  // read as part of it anyway. A badge of how many *tags* were on went with
+  // the split — it counted the wrong thing, since two tags and six can leave
+  // the same grid.
   //
   // It lights up on what is *applied*, not on whether the panel is open:
   // once the panel is open this whole block has slid away, and the count is
@@ -552,29 +566,109 @@ export default function Menu({
   // No hover effect, unlike every other control in the rail: the psychedelic
   // warp and the morph into the grid are both started by the same gesture,
   // and the warp paints straight over the animation it triggered.
-  const filterBtnSize = isLandscape
-    ? Math.max(11, linkPillSize - 2)
-    : Math.max(11, linkPillSize - 1);
+  const filterBtnSize = workPillSize;
+  // What the eye is counting: the whole portfolio, or the part of it on
+  // screen against the whole. "works" rather than "projects" because the
+  // word has to earn its place on a phone, and the eye already says that
+  // this is what you are looking at.
+  const filterStatus =
+    filterCount > 0 ? `${items.length} of ${totalCount}` : `${totalCount} works`;
+
+  // The room the brand block has, computed from the window rather than
+  // measured off the block itself: in portrait the block is shrink-to-fit, so
+  // its own width is settled by this button, and asking it how much room
+  // there is would be asking the answer to size the question.
+  const brandRoom = isLandscape
+    ? railWidth(viewport.width, true) - railPad - (isLarge ? 28 : 20)
+    : viewport.width / 2 - (viewport.width < 450 ? 18 : 8) - 8;
+
+  // The grid icon is the first thing to go when the label will not fit — it
+  // says the same thing the words do. Hidden out of flow rather than
+  // unmounted, so the width this is judged by is the same either way and the
+  // answer cannot flip-flop with its own result (the same trick the landing
+  // gate's row label uses).
+  const filterBtnRef = useRef<HTMLButtonElement>(null);
+  const resetBtnRef = useRef<HTMLButtonElement>(null);
+  const [iconFits, setIconFits] = useState(true);
+  // The reset button is a circle the height of the button beside it. Stretch
+  // alone cannot do that — `aspect-square` derives one axis from the other
+  // only while the other is auto, and a stretched item's height is not — so
+  // the height is measured and both axes are set from it. Seeded with what
+  // the type will come to, so the first paint is already round: a line box
+  // plus the padding and the border.
+  const [btnH, setBtnH] = useState(
+    () =>
+      Math.round(filterBtnSize * 1.5) + 2 * Math.round(filterBtnSize * 0.42) + 2,
+  );
+  useLayoutEffect(() => {
+    const measure = () => {
+      const el = filterBtnRef.current;
+      if (!el) return;
+      const cs = getComputedStyle(el);
+      const gap = parseFloat(cs.columnGap) || 0;
+      let used =
+        parseFloat(cs.paddingLeft) +
+        parseFloat(cs.paddingRight) +
+        2 * parseFloat(cs.borderLeftWidth) -
+        gap;
+      // Measured with the label held on one line, then put back. Without
+      // that this is circular: once the status has wrapped, its box is
+      // narrower, the sum fits, and the icon is kept — which is exactly the
+      // state the wrap was the symptom of. `getBoundingClientRect`, not
+      // `offsetWidth`, because the icon is an <svg> and SVG elements are not
+      // HTMLElements: they have no offsetWidth, and the sum came out NaN.
+      const kids = Array.from(el.children) as (HTMLElement | SVGElement)[];
+      const was = kids.map((k) => k.style.whiteSpace);
+      for (const k of kids) k.style.whiteSpace = "nowrap";
+      for (const k of kids) used += k.getBoundingClientRect().width + gap;
+      kids.forEach((k, i) => (k.style.whiteSpace = was[i]));
+      // The reset button sits on the same line when there is anything to
+      // reset, so it is part of the room this has to fit in. Its width comes
+      // from the button's *height*, not from the label, so taking it off
+      // here doesn't make the measurement circular.
+      const reset = resetBtnRef.current;
+      const room =
+        brandRoom - (reset ? reset.getBoundingClientRect().width + gap : 0);
+      setIconFits(used <= room);
+      setBtnH(Math.round(el.getBoundingClientRect().height));
+    };
+    measure();
+    // And again once the display face has actually loaded. `font-display:
+    // swap` means the first measurement is of Helvetica, which sets this
+    // label a good deal narrower — so the icon was kept at widths where the
+    // real face then had to wrap around it.
+    let alive = true;
+    void document.fonts?.ready.then(() => {
+      if (alive) measure();
+    });
+    return () => {
+      alive = false;
+    };
+  }, [brandRoom, filterStatus, filterBtnSize, intro, isLandscape, filterCount]);
+
   const filterButton = (
     <button
+      ref={filterBtnRef}
       type="button"
       onClick={onOpenFilters}
       aria-label={
         filterCount > 0
-          ? `Project Filter — ${filterCount} applied`
-          : "Project Filter"
+          ? `Filters — showing ${filterStatus} works`
+          : `Filters — showing all ${filterStatus}`
       }
-      className={`inline-flex shrink-0 items-center rounded-full border font-medium transition-colors ${
+      className={`inline-flex items-center rounded-full border font-medium transition-colors ${
         filterCount > 0
           ? "border-white bg-white text-black"
           : "border-white/30 text-white hover:border-white/70"
       }`}
       style={{
         fontSize: filterBtnSize,
-        gap: Math.round(filterBtnSize * 0.5),
-        padding: `${Math.round(filterBtnSize * 0.42)}px ${Math.round(filterBtnSize * 0.82)}px`,
+        gap: Math.round(filterBtnSize * 0.45),
+        padding: `${Math.round(filterBtnSize * 0.42)}px ${Math.round(filterBtnSize * 0.95)}px`,
       }}
     >
+      {/* Four cells in a cell's own proportion, not squares, so it reads as
+          the grid it opens rather than as a generic apps menu. */}
       <svg
         width={Math.round(filterBtnSize * 1.05)}
         height={Math.round(filterBtnSize * 1.05)}
@@ -582,25 +676,74 @@ export default function Menu({
         fill="currentColor"
         aria-hidden="true"
         className="shrink-0"
+        style={
+          iconFits
+            ? undefined
+            : { position: "absolute", left: 0, top: 0, visibility: "hidden" }
+        }
       >
         <rect x="0.8" y="2" width="6.4" height="5" rx="1.2" />
         <rect x="8.8" y="2" width="6.4" height="5" rx="1.2" />
         <rect x="0.8" y="9" width="6.4" height="5" rx="1.2" />
         <rect x="8.8" y="9" width="6.4" height="5" rx="1.2" />
       </svg>
-      <span className="whitespace-nowrap">Project Filter</span>
-      {filterCount > 0 && (
-        <span
-          className="inline-flex items-center justify-center rounded-full bg-black font-medium text-white"
-          style={{
-            fontSize: Math.round(filterBtnSize * 0.82),
-            minWidth: Math.round(filterBtnSize * 1.4),
-            height: Math.round(filterBtnSize * 1.4),
-          }}
-        >
-          {filterCount}
-        </span>
-      )}
+      <span className="whitespace-nowrap">Filters</span>
+      {/* A rule rather than a pipe glyph: the display face sets one tall and
+          thin enough to read as punctuation, which is not what this is. */}
+      <span
+        aria-hidden
+        className="shrink-0"
+        style={{
+          width: 1,
+          height: "1.15em",
+          background: "currentColor",
+          opacity: 0.4,
+        }}
+      />
+      {/* The eye carries "showing", so the count can be a bare number. */}
+      <svg
+        width={Math.round(filterBtnSize * 1.15)}
+        height={Math.round(filterBtnSize * 1.15)}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={1.9}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        className="-mr-0.5 shrink-0"
+      >
+        <path d="M1.8 12S5.2 5.8 12 5.8 22.2 12 22.2 12 18.8 18.2 12 18.2 1.8 12 1.8 12Z" />
+        <circle cx="12" cy="12" r="2.9" />
+      </svg>
+      <span className="whitespace-nowrap">{filterStatus}</span>
+    </button>
+  );
+
+  // Clear every tag, without opening the panel to do it. Shown only while
+  // there is something to clear: a control whose only state is "does
+  // nothing" is noise, and the row it sits in is three words wide.
+  const resetButton = (
+    <button
+      ref={resetBtnRef}
+      type="button"
+      onClick={onResetTags}
+      aria-label="Clear all filters"
+      className="inline-flex shrink-0 items-center justify-center rounded-full border border-white/30 text-white transition-colors hover:border-white hover:bg-white hover:text-black"
+      style={{ width: btnH, height: btnH }}
+    >
+      <svg
+        width={Math.round(filterBtnSize * 0.95)}
+        height={Math.round(filterBtnSize * 0.95)}
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2}
+        strokeLinecap="round"
+      >
+        <line x1="6" y1="6" x2="18" y2="18" />
+        <line x1="18" y1="6" x2="6" y2="18" />
+      </svg>
     </button>
   );
 
@@ -650,31 +793,13 @@ export default function Menu({
   const brand = (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-2.5">
-        {/* Landscape puts Project Filter on the logo's own line, centred on
-            it and pulled out to the chevrons' inset so the rail has one
-            right edge from top to bottom. The negative margin is the
-            difference between the brand box's padding and that inset —
-            computed rather than guessed, since the inset ramps on wide
-            displays and the padding steps at 992px.
-
-            Portrait keeps it below with the pills: the brand column is half
-            a phone, and the logo plus a worded button do not fit on one line
-            there at any size worth reading. */}
-        <div
-          className="flex items-center justify-between gap-3"
-          style={{
-            marginRight: isLandscape ? chevInset - (isLarge ? 28 : 20) : 0,
-          }}
-        >
-          <div style={introAnim(0)}>
-            <LogoButton
-              width={logoWidth}
-              hoverFx={hoverFx}
-              onHome={onHome}
-              onHold={onLogoHold}
-            />
-          </div>
-          {isLandscape && <div style={introAnim(300)}>{filterButton}</div>}
+        <div style={introAnim(0)}>
+          <LogoButton
+            width={logoWidth}
+            hoverFx={hoverFx}
+            onHome={onHome}
+            onHold={onLogoHold}
+          />
         </div>
         <div className="leading-tight tracking-tighter" style={introAnim(160)}>
           <NameWheel className="font-medium" style={{ fontSize: nameSize }} />
@@ -682,23 +807,15 @@ export default function Menu({
       </div>
 
       <div className="flex flex-col gap-2" style={introAnim(300)}>
-        {/* The two portfolios, unlabelled: "Work:" in front of them said
-            nothing the pills do not, and its baseline never sat right
-            against pills that take the wide-display size bump. */}
+        {/* Where Experiential and Branding used to sit. */}
+        {/* Wraps rather than overflows: the brand column is half a phone,
+            and "Filters | 16 of 28" with a circle after it does not fit on
+            one line there however much is dropped from it. Everywhere with
+            room the two sit side by side. */}
         <div className="flex flex-wrap items-center gap-2">
-          {PORTFOLIO_IDS.map((id) => (
-            <Pill
-              key={id}
-              active={portfolio === id}
-              onClick={() => onSelectPortfolio(id)}
-              onHoverChange={onInfoHover}
-              size={workPillSize}
-            >
-              {LABELS[id]}
-            </Pill>
-          ))}
+          {filterButton}
+          {filterCount > 0 && resetButton}
         </div>
-        {!isLandscape && <div className="flex">{filterButton}</div>}
         <div className="mt-1 h-px w-full bg-white/15" />
         {links}
       </div>
@@ -706,7 +823,7 @@ export default function Menu({
   );
 
   const listStrip = nodes.map((node) => {
-    const p = place(node.key, progress0, total);
+    const p = place(node.key, progress0, total, looping);
     return (
       <button
         key={node.key}
@@ -746,7 +863,7 @@ export default function Menu({
   });
 
   const listFade: React.CSSProperties = {
-    opacity: dimmed ? 0 : intro ? 1 : 0,
+    opacity: intro ? 1 : 0,
     transition: intro ? "opacity 0.15s ease" : "opacity 0.38s ease 300ms",
   };
   // Landscape: top and bottom fades share this height so the list dissolves
@@ -804,7 +921,7 @@ export default function Menu({
         transform: "translateY(-50%)",
         gap: Math.round(chevSize * 0.3),
         ...listFade,
-        pointerEvents: dimmed || !intro ? "none" : "auto",
+        pointerEvents: !intro ? "none" : "auto",
       }}
     >
       <StepButton dir={-1} size={chevSize} onClick={() => onStepItem(-1)} />

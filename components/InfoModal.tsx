@@ -187,11 +187,12 @@ function ResumeBody() {
       </Section>
 
       <Section title="Skills & Expertise">
-        {/* The PDF used to print this list beside the profile on page one,
-            above the jobs, where a résumé parser would reach it first; it
-            now sits here, in the order the sheet has always shown it. One
-            repeat is dropped from each list below — Project Management and
-            Prompt engineering are each named twice in the source. */}
+        {/* This panel follows the supplied PDF's own section order, which
+            is the only rule here: the keyword list used to be printed above
+            the jobs on the theory that a résumé parser weights what comes
+            first, and that is no longer how the sheet is built. One repeat
+            is dropped from each list below — Project Management and Prompt
+            engineering are each named twice in the source. */}
         <Skill title="Creative Leadership">
           Creative Direction, Art Direction, Brand Strategy, Integrated
           Campaigns, Experiential Marketing, Visionary Strategist, Campaign &

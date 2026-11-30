@@ -8,13 +8,7 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  CATEGORY,
-  LABELS,
-  PORTFOLIO_IDS,
-  usePortfolios,
-  type PortfolioId,
-} from "@/lib/portfolios";
+import { usePortfolioItems } from "@/lib/portfolios";
 import {
   asPanel,
   currentRoute,
@@ -39,23 +33,14 @@ import InfoModal, { type InfoKind } from "./InfoModal";
 import ReelOverlay from "./ReelOverlay";
 import PsychedelicFX from "./PsychedelicFX";
 import AgentIntro from "./AgentIntro";
+import LogoMark from "./LogoMark";
 import Cursor from "./Cursor";
 
 const DRAG_MULTIPLIER = 1.6;
 const FLING_MULTIPLIER = 14;
-// Slide-reveal timing (ms), shared by the intro and portfolio switches.
+// Slide-reveal timing (ms) for the intro.
 const SLIDE_HOLD = 1100;
 const SLIDE_DUR = 620;
-// Cap on how long a switch waits for the new portfolio's images before sliding
-// in anyway (so a slow/failed image can't strand the panel off-screen).
-const SWITCH_LOAD_CAP = 2500;
-// How long the open-project close transition (gallery shrink + modal fade)
-// takes to visually settle. The portfolio-switch slide-out below assumes the
-// gallery is already at its closed (75%-width) size — sliding it off-screen
-// while it's still full-screen undershoots, leaving a sliver of it hanging
-// over the hero-logo reveal. Switching from an open project waits this long
-// before starting the switch, so it starts from an already-closed gallery.
-const PROJECT_CLOSE_MS = 500;
 // Landing fade-out (must match the transition duration in AgentIntro). The
 // gallery intro only starts once this has finished.
 const SPLASH_FADE = 400;
@@ -65,30 +50,20 @@ const SPLASH_FADE = 400;
 // first and the way onward second.
 const STRIP_DELAY_MS = 1200;
 
-/** Resolves once the image is loaded (or errored) — used to warm the cache. */
-function preloadImage(url: string) {
-  return new Promise<void>((resolve) => {
-    const img = new Image();
-    img.onload = () => resolve();
-    img.onerror = () => resolve();
-    img.src = url;
-  });
-}
-
 export default function PortfolioApp({
-  initialPortfolio = null,
+  initialInPortfolio = false,
   initialSlug = null,
 }: {
-  /** The portfolio the address named; null is the landing gate. */
-  initialPortfolio?: PortfolioId | null;
+  /** True when the address named the portfolio; false is the landing gate. */
+  initialInPortfolio?: boolean;
   /** The project the address named, if it named one. */
   initialSlug?: string | null;
 }) {
-  // An address that names a portfolio skips the gate, and one that names a
+  // An address that names the portfolio skips the gate, and one that names a
   // project arrives with it already open: someone sent a link to a piece of
   // work should land on the work, not watch the arrival sequence play at them
   // first and then jump.
-  const deepProject = !!(initialPortfolio && initialSlug);
+  const deepProject = !!(initialInPortfolio && initialSlug);
   // The overlays are a query rather than a path, and the route segment
   // deliberately doesn't read it — it is the one part of the address only the
   // browser acts on — so it is picked up here instead.
@@ -98,25 +73,20 @@ export default function PortfolioApp({
       : asPanel(new URLSearchParams(window.location.search).get("panel")),
   );
   const viewport = useViewport();
-  const portfolios = usePortfolios();
-  const [portfolio, setPortfolio] = useState<PortfolioId>(
-    initialPortfolio ?? "interactive",
-  );
+  const allItems = usePortfolioItems();
   const [opened, setOpened] = useState(deepProject);
   // True only once the teaser has finished growing to full screen; gates the
   // project sheet's reveal.
   const [expandDone, setExpandDone] = useState(deepProject);
   // The bottom teaser strip, held back until STRIP_DELAY_MS after expandDone.
   const [stripUp, setStripUp] = useState(false);
-  const [switching, setSwitching] = useState(false);
   const [activeProject, setActiveProject] = useState<ActiveProject | null>(
-    deepProject && initialPortfolio && initialSlug
+    deepProject && initialSlug
       ? {
           slug: initialSlug,
           // Stands in for one render. The real title comes with the dataset
           // (see the effect by `ready`), long before the sheet fades up.
           title: prettySlug(initialSlug),
-          category: CATEGORY[initialPortfolio],
         }
       : null,
   );
@@ -126,10 +96,10 @@ export default function PortfolioApp({
   // exposed empty area, then the panel slides home.
   const [slideIn, setSlideIn] = useState(deepProject);
   const [introLogo, setIntroLogo] = useState(!deepProject);
-  // Splash gate: a full-page black overlay asks which portfolio to open in.
-  // `started` flips once the choice has been made and the splash has faded,
-  // which is what releases the gallery intro below.
-  const [started, setStarted] = useState(!!initialPortfolio);
+  // Splash gate: a full-page black overlay holds the landing until the
+  // visitor asks for the work. `started` flips once they have and the splash
+  // has faded, which is what releases the gallery intro below.
+  const [started, setStarted] = useState(initialInPortfolio);
   const [splashHiding, setSplashHiding] = useState(false);
   // Resumé / Contact popup + the halftone trigger (hovering those buttons or
   // having their modal open).
@@ -157,15 +127,6 @@ export default function PortfolioApp({
   // True while a Resumé/Contact modal is open, so the global wheel/drag scroll
   // stands down and the modal can scroll natively.
   const infoOpenRef = useRef(initialPanel !== null);
-  const switchTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
-    undefined,
-  );
-  const switchTimer2 = useRef<ReturnType<typeof setTimeout> | undefined>(
-    undefined,
-  );
-  const closeThenSwitchTimer = useRef<
-    ReturnType<typeof setTimeout> | undefined
-  >(undefined);
   const splashTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
@@ -176,8 +137,7 @@ export default function PortfolioApp({
   );
   // True until the splash is dismissed, so window-level scroll/drag and the
   // hover tooltip stand down while the gate is up.
-  const splashOpenRef = useRef(!initialPortfolio);
-  const switchingRef = useRef(false);
+  const splashOpenRef = useRef(!initialInPortfolio);
   // Touch devices fire mouseenter (but not mouseleave) on tap, which would
   // latch the hover effect on. So on touch, ignore hover entirely — the
   // psychedelic effect only shows while a modal is open.
@@ -222,19 +182,19 @@ export default function PortfolioApp({
   // the menu's rows, prev/next, the bottom strip — while the gallery keeps
   // the full one, because a teaser that has just been filtered out still has
   // to be on screen long enough to fade.
-  const allItems = useMemo(
-    () => (portfolios ? portfolios[portfolio].items : []),
-    [portfolios, portfolio],
-  );
-  const filterTags = useMemo(() => tagsPresent(allItems), [allItems]);
+  const everything = useMemo(() => allItems ?? [], [allItems]);
+  const filterTags = useMemo(() => tagsPresent(everything), [everything]);
   const order = useMemo(
     () =>
-      allItems
+      everything
         .map((_, i) => i)
-        .filter((i) => matchesTags(allItems[i], selectedTags)),
-    [allItems, selectedTags],
+        .filter((i) => matchesTags(everything[i], selectedTags)),
+    [everything, selectedTags],
   );
-  const items = useMemo(() => order.map((i) => allItems[i]), [order, allItems]);
+  const items = useMemo(
+    () => order.map((i) => everything[i]),
+    [order, everything],
+  );
   // Mirror into refs so the open handler stays stable (items is a fresh array
   // each render — depending on it directly would re-subscribe the window
   // listeners every render and drop in-progress pointer state).
@@ -244,8 +204,6 @@ export default function PortfolioApp({
   // filter change can put it back on the same work instead of on whatever
   // has inherited its number.
   const activeIdRef = useRef<string | null>(null);
-  const portfolioRef = useRef(portfolio);
-  portfolioRef.current = portfolio;
   const activeProjectRef = useRef(activeProject);
   activeProjectRef.current = activeProject;
   // Hover tooltip ("View … Project") element, driven imperatively so mouse
@@ -270,7 +228,7 @@ export default function PortfolioApp({
   // the address should say.
   const silent = useRef(false);
   const routeRef = useRef<Route>({
-    portfolio: initialPortfolio,
+    portfolio: initialInPortfolio,
     slug: deepProject ? initialSlug : null,
     panel: initialPanel,
   });
@@ -313,94 +271,32 @@ export default function PortfolioApp({
     setReelOpen(panel === "reel");
   }, []);
 
-  // Switch the portfolio by replaying the slide intro: slide the panel out to
-  // the parked (pre-intro) state — exposing the logo-bg — swap the portfolio
-  // off-screen, then slide it back in. Orientation-aware via `slideTransform`.
-  const selectPortfolio = useCallback(
-    (id: PortfolioId, after?: () => void) => {
-      if (openedRef.current || id === portfolio || switchingRef.current) return;
-      // Tags belong to the portfolio that was on screen: they are scoped to
-      // what that one carries, so keeping them across a switch can land on a
-      // portfolio where none of them match and nothing at all is shown.
-      gridOpenRef.current = false;
-      setFiltersOpen(false);
-      setSelectedTags([]);
-      go({ portfolio: id, slug: null });
-      switchingRef.current = true;
-      setSwitching(true); // dim the list so its swap isn't seen at the edge
-      setIntroLogo(true); // re-expose the logo-bg in the cleared area
-      setSlideIn(false); // slide out to the parked state
-      clearTimeout(switchTimer.current);
-      clearTimeout(switchTimer2.current);
-      switchTimer.current = setTimeout(() => {
-        setPortfolio(id);
-        engine.reset();
-        // Only slide back in once the new portfolio's images are loaded, so the
-        // full display never reveals a half-loaded gallery. A two-frame wait
-        // lets the gallery apply the (now warm-cached) textures first.
-        let slid = false;
-        const slideHome = () => {
-          if (slid) return;
-          slid = true;
-          clearTimeout(switchTimer2.current);
-          setSlideIn(true);
-          setSwitching(false);
-          switchTimer2.current = setTimeout(() => {
-            setIntroLogo(false);
-            switchingRef.current = false;
-            // Whatever was waiting on the switch — a back/forward that landed
-            // on a project in the other portfolio — runs from here rather
-            // than from a guess at how long the slide takes.
-            after?.();
-          }, SLIDE_DUR);
-        };
-        const urls = portfolios
-          ? portfolios[id].items.map((it) => it.image)
-          : [];
-        void Promise.all(urls.map(preloadImage)).then(() =>
-          requestAnimationFrame(() => requestAnimationFrame(slideHome)),
-        );
-        switchTimer2.current = setTimeout(slideHome, SWITCH_LOAD_CAP);
-      }, SLIDE_DUR);
-    },
-    [engine, go, portfolio, portfolios],
-  );
-
   useEffect(
     () => () => {
-      clearTimeout(switchTimer.current);
-      clearTimeout(switchTimer2.current);
-      clearTimeout(closeThenSwitchTimer.current);
       clearTimeout(splashTimer.current);
       clearTimeout(routeTimer.current);
     },
     [],
   );
 
-  // Splash choice: set the portfolio the gallery will open in, fade the
-  // overlay out, and only then release the intro (which holds on the hero
-  // logo before sliding the gallery home).
-  const chooseStart = useCallback(
-    (id: PortfolioId) => {
-      if (splashHiding) return;
-      go({ portfolio: id, slug: null });
-      setPortfolio(id);
-      engine.reset();
-      splashOpenRef.current = false;
-      setSplashHiding(true);
-      clearTimeout(splashTimer.current);
-      splashTimer.current = setTimeout(() => setStarted(true), SPLASH_FADE);
-    },
-    [engine, go, splashHiding],
-  );
+  // The gate answered: fade the overlay out, and only then release the intro
+  // (which holds on the hero logo before sliding the gallery home).
+  const chooseStart = useCallback(() => {
+    if (splashHiding) return;
+    go({ portfolio: true, slug: null });
+    engine.reset();
+    splashOpenRef.current = false;
+    setSplashHiding(true);
+    clearTimeout(splashTimer.current);
+    splashTimer.current = setTimeout(() => setStarted(true), SPLASH_FADE);
+  }, [engine, go, splashHiding]);
 
   // The menu logo, tapped: back to the landing. The landing fades in over the
   // gallery; once it covers everything, the gallery's own intro is rearmed
   // out of sight, so choosing a portfolio again plays it as on first arrival.
   const returnToLanding = useCallback(() => {
-    if (openedRef.current || switchingRef.current || splashOpenRef.current)
-      return;
-    go({ portfolio: null, slug: null, panel: null });
+    if (openedRef.current || splashOpenRef.current) return;
+    go({ portfolio: false, slug: null, panel: null });
     gridOpenRef.current = false;
     setFiltersOpen(false);
     setSelectedTags([]);
@@ -429,8 +325,7 @@ export default function PortfolioApp({
     setFiltersOpen(false);
   }, []);
   const openFilters = useCallback(() => {
-    if (openedRef.current || switchingRef.current || splashOpenRef.current)
-      return;
+    if (openedRef.current || splashOpenRef.current) return;
     // Whatever the pointer was over when the rail slid away, it is not over
     // it now — and a latched hover would leave the warp running over the
     // grid for as long as the cursor sat still.
@@ -517,11 +412,7 @@ export default function PortfolioApp({
   const openProject = useCallback(() => {
     const item = itemsRef.current[engine.activeIndex];
     if (!item) return;
-    setActiveProject({
-      slug: item.slug,
-      title: item.title,
-      category: CATEGORY[portfolioRef.current],
-    });
+    setActiveProject({ slug: item.slug, title: item.title });
     openedRef.current = true;
     setOpened(true);
     go({ slug: item.slug });
@@ -547,28 +438,7 @@ export default function PortfolioApp({
     go({ slug: null });
   }, [go]);
 
-  // Portfolio pills in the open-project nav: close the project back to the
-  // gallery, then — once that close has visually settled — replay the normal
-  // portfolio-switch slide. See PROJECT_CLOSE_MS for why this waits.
-  const switchPortfolioFromProject = useCallback(
-    (id: PortfolioId, after?: () => void) => {
-      // One history entry for the whole move: the project closing on its way
-      // to another portfolio isn't a place anyone can come back to, so the
-      // address is left alone until the switch itself sets it.
-      const was = silent.current;
-      silent.current = true;
-      closeProject();
-      silent.current = was;
-      clearTimeout(closeThenSwitchTimer.current);
-      closeThenSwitchTimer.current = setTimeout(
-        () => selectPortfolio(id, after),
-        PROJECT_CLOSE_MS,
-      );
-    },
-    [closeProject, selectPortfolio],
-  );
-
-  // Go to another project in the open project's portfolio. The modal fades
+  // Go to another project. The modal fades
   // out on the project change while the engine slides the full-screen teaser
   // behind it to the new item, then the content fades in. Used by prev/next
   // and by the teaser strip along the bottom.
@@ -577,11 +447,7 @@ export default function PortfolioApp({
       const item = itemsRef.current[index];
       const cur = activeProjectRef.current;
       if (!item || !cur || item.slug === cur.slug) return;
-      setActiveProject({
-        slug: item.slug,
-        title: item.title,
-        category: CATEGORY[portfolioRef.current],
-      });
+      setActiveProject({ slug: item.slug, title: item.title });
       engine.scrollToIndex(index);
       go({ slug: item.slug });
     },
@@ -630,17 +496,15 @@ export default function PortfolioApp({
   }, [go]);
 
   /**
-   * Open the project with this slug, in the portfolio showing now. The
-   * address bar's way in — a direct link, or back and forward — never a
+   * Open the project with this slug. The address bar's way in — a direct link, or back and forward — never a
    * click, which already knows which teaser it is on.
    */
   const openSlug = useCallback(
     (slug: string, opts?: { jump?: boolean }) => {
       const index = itemsRef.current.findIndex((it) => it.slug === slug);
       if (index < 0) {
-        // Nothing in this portfolio carries that slug. Show the portfolio and
-        // say so in the address bar, rather than hold an empty sheet open on
-        // a dead link. Forced, because correcting a bad address is the one
+        // Nothing carries that slug. Show the portfolio and say so in the
+        // address bar, rather than hold an empty sheet open on a dead link. Forced, because correcting a bad address is the one
         // push that has to go through while an address is being played back,
         // and a replace so the dead link leaves no entry behind.
         if (openedRef.current) {
@@ -652,11 +516,7 @@ export default function PortfolioApp({
         return;
       }
       const item = itemsRef.current[index];
-      setActiveProject({
-        slug: item.slug,
-        title: item.title,
-        category: CATEGORY[portfolioRef.current],
-      });
+      setActiveProject({ slug: item.slug, title: item.title });
       // Already open: let the engine carry the full-screen teaser across
       // behind the sheet, the way prev/next does. Otherwise simply be there.
       if (opts?.jump || !openedRef.current) engine.jumpToIndex(index);
@@ -673,9 +533,9 @@ export default function PortfolioApp({
    * Drive the app to match an address. Only the back and forward buttons come
    * through here; everything else changes state and pushes as it goes.
    *
-   * A move can take more than one step — a portfolio slides out and back
-   * before a project inside it can open over the top — so the steps that
-   * have an end run the next one from it.
+   * A move can still take two steps — back to the gate and forward again has
+   * to let the whole arrival sequence run before a project can open over the
+   * top of it — so that one waits rather than racing it.
    */
   const applyRoute = useCallback(
     (route: Route) => {
@@ -689,40 +549,22 @@ export default function PortfolioApp({
       }
 
       const slug = route.slug;
-      const openAfter = slug ? () => openSlug(slug) : undefined;
 
-      // Back to the gate and forward again: choosing releases the whole
-      // arrival sequence, and a project can only open once that has run.
       if (splashOpenRef.current) {
-        chooseStart(route.portfolio);
-        if (openAfter) {
+        chooseStart();
+        if (slug) {
           routeTimer.current = setTimeout(
-            openAfter,
+            () => openSlug(slug),
             SPLASH_FADE + SLIDE_HOLD + SLIDE_DUR,
           );
         }
         return;
       }
 
-      if (route.portfolio !== portfolioRef.current) {
-        if (openedRef.current)
-          switchPortfolioFromProject(route.portfolio, openAfter);
-        else selectPortfolio(route.portfolio, openAfter);
-        return;
-      }
-
       if (slug) openSlug(slug);
       else if (openedRef.current) closeProject();
     },
-    [
-      applyPanel,
-      chooseStart,
-      closeProject,
-      openSlug,
-      returnToLanding,
-      selectPortfolio,
-      switchPortfolioFromProject,
-    ],
+    [applyPanel, chooseStart, closeProject, openSlug, returnToLanding],
   );
 
   // Back and forward. That entry is already in the stack, so nothing here may
@@ -879,7 +721,7 @@ export default function PortfolioApp({
     };
   }, [engine, gridScroll, openProject, openFromGrid, isTouch]);
 
-  const ready = !!viewport && !!portfolios;
+  const ready = !!viewport && !!allItems;
 
   // A directly linked project. The dataset is in by now, so put the strip on
   // it — without travelling there, since it is meant to have been there all
@@ -929,7 +771,6 @@ export default function PortfolioApp({
       openedRef.current ||
       infoOpenRef.current ||
       splashOpenRef.current ||
-      switchingRef.current ||
       // The grid has no one active teaser, so a pill naming one would name
       // the wrong project wherever the cursor happened to be.
       gridOpenRef.current;
@@ -944,8 +785,8 @@ export default function PortfolioApp({
         hide();
         return;
       }
-      // Compare the rendered string, so this also catches a portfolio swap
-      // that happens to land on the same index.
+      // Compare the rendered string, so a filter change that happens to land
+      // on the same index is caught too.
       const label = `View ${item.title} Project`;
       if (tip.textContent !== label) tip.textContent = label;
       tip.style.opacity = "1";
@@ -1091,7 +932,7 @@ export default function PortfolioApp({
     return () => clearTimeout(t);
   }, [opened, expandDone]);
 
-  if (!viewport || !portfolios) return null;
+  if (!viewport || !allItems) return null;
 
   const { width, height, isLandscape } = viewport;
 
@@ -1122,18 +963,25 @@ export default function PortfolioApp({
       className="relative w-full overflow-hidden bg-[#070707] text-white"
       style={{ height }}
     >
-      {/* Hero logo centered in the exposed gap during the intro; the sliding
-          panel (rendered after, so it paints on top) covers it on arrival. */}
+      {/* What is behind the panel while it is still parked at the edge: an
+          off-white field with the monogram in the middle of it. It used to be
+          a 650px SVG tile (`public/logo-bg.svg`) of the mark knocked out of a
+          full-bleed field of diagonal stripes, scaled to cover — so the
+          stripes, not the logo, were most of what showed. The mark is the
+          component the rail uses, at the size the gap allows, so there is one
+          AW on the site rather than one in markup and one in an asset nobody
+          could find. */}
       {introLogo && (
         <div
           aria-hidden
-          className="pointer-events-none absolute bg-center bg-no-repeat"
-          style={{
-            ...heroRect,
-            backgroundImage: "url(/logo-bg.svg)",
-            backgroundSize: "cover",
-          }}
-        />
+          className="pointer-events-none absolute flex items-center justify-center bg-[#eeeeee]"
+          style={heroRect}
+        >
+          <LogoMark
+            className="h-auto text-black"
+            style={{ width: "min(42%, 460px)" }}
+          />
+        </div>
       )}
 
       <div
@@ -1145,14 +993,12 @@ export default function PortfolioApp({
       >
         <div ref={menuRef} className="absolute" style={menuRect}>
           <Menu
-            portfolio={portfolio}
             items={items}
+            totalCount={everything.length}
             isLandscape={isLandscape}
             viewport={viewport}
             engine={engine}
-            dimmed={switching}
             intro={intro}
-            onSelectPortfolio={selectPortfolio}
             onSelectItem={selectItem}
             onStepItem={stepItem}
             onOpenInfo={openInfo}
@@ -1180,25 +1026,18 @@ export default function PortfolioApp({
             transition: "opacity 0.45s ease 60ms",
           }}
         >
-          <div
-            className="h-full w-full"
-            style={{
-              opacity: switching ? 0 : 1,
-              transition: "opacity 0.15s ease",
-            }}
-          >
+          <div className="h-full w-full">
             <Gallery
-              items={allItems}
+              items={everything}
               order={order}
-              portfolio={portfolio}
               isLandscape={isLandscape}
               engine={engine}
               opened={opened}
               anim={anim}
-              // Dormant behind the splash, during a portfolio swap, and in
-              // the grid — a page of cells has no one active teaser, and
-              // nothing should stream while the gallery is covered.
-              visible={started && !switching && !filtersOpen}
+              // Dormant behind the splash and in the grid — a page of cells
+              // has no one active teaser, and nothing should stream while the
+              // gallery is covered.
+              visible={started && !filtersOpen}
               gridOpen={filtersOpen}
               gridScroll={gridScroll}
               hitRef={hitRef}
@@ -1220,7 +1059,7 @@ export default function PortfolioApp({
           {/* The project names under the grid's cells — DOM over the canvas,
               positioned from the scene. Last inside the gallery box, so it
               paints over both the teasers and the post-process. */}
-          {gridMounted && <GridLabels items={allItems} layout={labelRef} />}
+          {gridMounted && <GridLabels items={everything} layout={labelRef} />}
         </div>
       </div>
 
@@ -1236,81 +1075,64 @@ export default function PortfolioApp({
         height={height}
       />
 
-      {/* Back + portfolio-switch nav — top-left. Inverted from the old close
-          X: white buttons, black stroke, black text. The back arrow closes
-          the project; the pills below switch portfolios (closing first). */}
+      {/* The way out and the way on, in one column at the top right.
+          Back used to sit on the other side with the two portfolio pills
+          under it; with the portfolios gone there was one button left on an
+          otherwise empty edge, and the sheet's copy was inset to clear a
+          column that no longer held anything. It leads this stack now, and
+          takes the same shape as the pair below it — a circle that opens
+          into a pill on hover to say what it does.
+
+          Each expands circle-to-pill to reveal its label after the icon,
+          opening exactly as wide as the label: the label sits in a grid
+          column that animates from 0fr to 1fr, which (unlike a width
+          transition) tracks the text's real width, so the condensed face
+          doesn't leave a tail of empty pill. Only the shape animates — these
+          don't invert colour on hover. */}
       <div
-        className="fixed left-5 top-5 z-50 flex flex-col items-start gap-2 transition-opacity duration-200"
+        className="fixed right-5 top-5 z-50 flex flex-col items-end gap-2 transition-opacity duration-300"
         style={{
           opacity: opened ? 1 : 0,
           pointerEvents: opened ? "auto" : "none",
         }}
       >
-        <button
-          type="button"
-          onClick={closeProject}
-          aria-label="Back to gallery"
-          className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-black shadow-lg ring-2 ring-inset ring-black transition-colors hover:!bg-black hover:!text-white hover:!ring-white"
-        >
-          <svg
-            width="18"
-            height="18"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <line x1="19" y1="12" x2="5" y2="12" />
-            <polyline points="12 19 5 12 12 5" />
-          </svg>
-        </button>
-        {PORTFOLIO_IDS.map((id) => {
-          const active = id === portfolio;
-          return (
-            <button
-              key={id}
-              type="button"
-              onClick={() => switchPortfolioFromProject(id)}
-              aria-label={`Switch to ${LABELS[id]}`}
-              className={`rounded-full px-4 py-2 text-sm font-medium shadow-lg ring-2 ring-inset transition-colors ${
-                active
-                  ? "pointer-events-none bg-black text-white ring-white"
-                  : "bg-white text-black ring-black hover:!bg-black hover:!text-white hover:!ring-white"
-              }`}
-            >
-              {LABELS[id]}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Prev/next project navigation — top-right. Previous points up, Next
-          points down; each expands circle-to-pill on hover to reveal its
-          label after the chevron, opening exactly as wide as the label — the
-          label sits in a grid column that animates from 0fr to 1fr, which
-          (unlike a width transition) tracks the text's real width, so the
-          condensed face doesn't leave a tail of empty pill. Unlike the other
-          nav buttons these don't invert color on hover — only the shape
-          animates. */}
-      <div
-        className="fixed right-5 top-5 z-50 flex flex-col items-end gap-2 transition-opacity duration-300"
-        style={{
-          opacity: opened && items.length > 1 ? 1 : 0,
-          pointerEvents: opened && items.length > 1 ? "auto" : "none",
-        }}
-      >
         {(
           [
-            { dir: -1, label: "Previous Project", points: "18 15 12 9 6 15" },
-            { dir: 1, label: "Next Project", points: "6 9 12 15 18 9" },
+            {
+              key: "back",
+              label: "All Projects",
+              onClick: closeProject,
+              icon: (
+                <>
+                  <line x1="19" y1="12" x2="5" y2="12" />
+                  <polyline points="12 19 5 12 12 5" />
+                </>
+              ),
+            },
+            // Previous points up, Next points down — the list rides up as the
+            // index grows, which is the direction a wheel would push it.
+            ...(items.length > 1
+              ? ([
+                  {
+                    key: "prev",
+                    label: "Previous Project",
+                    onClick: () => navigateProject(-1),
+                    icon: <polyline points="18 15 12 9 6 15" />,
+                  },
+                  {
+                    key: "next",
+                    label: "Next Project",
+                    onClick: () => navigateProject(1),
+                    icon: <polyline points="6 9 12 15 18 9" />,
+                  },
+                ] as const)
+              : []),
           ] as const
-        ).map(({ dir, label, points }) => (
+        ).map(({ key, label, onClick, icon }) => (
           <button
-            key={dir}
+            key={key}
             type="button"
-            onClick={() => navigateProject(dir)}
+            onClick={onClick}
             aria-label={label}
             className="group flex h-11 items-center overflow-hidden whitespace-nowrap rounded-full bg-white px-[13px] text-black shadow-lg ring-2 ring-inset ring-black"
           >
@@ -1325,7 +1147,7 @@ export default function PortfolioApp({
               strokeLinejoin="round"
               className="shrink-0"
             >
-              <polyline points={points} />
+              {icon}
             </svg>
             <span className="grid grid-cols-[0fr] transition-[grid-template-columns] duration-300 ease-out group-hover:grid-cols-[1fr] group-focus-visible:grid-cols-[1fr]">
               <span className="overflow-hidden">
@@ -1338,8 +1160,8 @@ export default function PortfolioApp({
         ))}
       </div>
 
-      {/* Every project in the portfolio as a looping strip of teasers along
-          the bottom, the open one centred (z-50, beside the nav). */}
+      {/* Every project as a looping strip of teasers along the bottom, the
+          open one centred (z-50, beside the nav). */}
       <ProjectStrip
         items={items}
         activeIndex={
@@ -1355,9 +1177,9 @@ export default function PortfolioApp({
         onSelect={goToProject}
       />
 
-      {/* Opening gate (z-80): pick a portfolio, then the intro reveal runs
-          with that one already loaded. It also repeats the Resumé/Contact
-          links, so the popup sits above it at z-90. */}
+      {/* Opening gate (z-80): ask for the work, then the intro reveal runs.
+          It also repeats the Resumé/Contact links, so the popup sits above it
+          at z-90. */}
       {!started && (
         <AgentIntro
           onChoose={chooseStart}

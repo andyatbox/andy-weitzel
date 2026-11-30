@@ -4,7 +4,8 @@
  * and exposes per-frame `velocity` for the bend distortion. Scroll distance is
  * measured along the active axis (vertical in landscape, horizontal in
  * portrait) with one item per `spacing` pixels, wrapped infinitely by the
- * scene.
+ * scene — unless there are too few items to wrap convincingly, in which case
+ * the engine runs **bounded**: see LOOP_MIN and `setLayout`.
  *
  * Scrolling ends on an item in one continuous motion. While input is live,
  * `current` chases `target`. The moment the input ends, the engine decides
@@ -173,12 +174,48 @@ function settleCurve(x0: number, x1: number, v0: number, sp: number, t0: number)
   return makeLanding(x0, x1, v0, 0, T, t0);
 }
 
+/**
+ * The fewest items worth looping. Below this a visitor can see the same
+ * project twice on screen at once, which reads as a bug rather than as an
+ * endless list; the strip is given hard ends instead, the first item resting
+ * at the top of its travel and the last at the bottom. Three repeated titles
+ * in a rail is the case that made this necessary — a tag that leaves two or
+ * three projects is common.
+ */
+export const LOOP_MIN = 4;
+
+export function shouldLoop(count: number) {
+  return count >= LOOP_MIN;
+}
+
 export class ScrollEngine {
-  target = 0;
   current = 0;
   velocity = 0; // px per frame, for the bend / RGB effects
   spacing = 1;
   count = 1;
+  /**
+   * Hard ends instead of a wrap. Everything else about the engine is
+   * unchanged — it still plans one landing curve on to an item — so the only
+   * difference is that nothing may be planned, dragged or flung past either
+   * end. Enforced on `target` itself (below) rather than at each of the
+   * dozen places that move it, including the drag, which writes the field
+   * directly from outside.
+   */
+  bounded = false;
+
+  private _target = 0;
+  get target() {
+    return this._target;
+  }
+  set target(x: number) {
+    this._target = this.clamp(x);
+  }
+
+  /** Where the scroll may reach: the whole line in a loop, or 0..last. */
+  private clamp(x: number) {
+    if (!this.bounded || this.spacing <= 0) return x;
+    return Math.max(0, Math.min((this.count - 1) * this.spacing, x));
+  }
 
   private inputHeld = false;
   private lastInputTime = -Infinity;
@@ -204,7 +241,7 @@ export class ScrollEngine {
   private heldFirst = 0;
   private heldFresh = false; // the held input began a new gesture
 
-  setLayout(spacing: number, count: number) {
+  setLayout(spacing: number, count: number, bounded = false) {
     if (spacing > 0 && this.spacing > 0 && spacing !== this.spacing) {
       // Keep the same item centered when the axis length changes on resize
       // or orientation flip. A landing in flight is simply re-planned from
@@ -220,6 +257,17 @@ export class ScrollEngine {
     }
     this.spacing = spacing;
     this.count = count;
+    this.bounded = bounded;
+    // A filter that shortens the list can leave the scroll past the new end,
+    // and a landing already in flight would carry on to where the item used
+    // to be. Re-clamp both, and give up any curve that now aims out of range
+    // — the chase closes the rest.
+    this.target = this.target;
+    this.current = this.clamp(this.current);
+    if (this.landing && this.clamp(this.landing.x1) !== this.landing.x1) {
+      this.landing = null;
+      this.needsLanding = true;
+    }
   }
 
   reset() {
@@ -451,9 +499,10 @@ export class ScrollEngine {
           idx = dir > 0 ? Math.floor(x0 / sp) + 1 : Math.ceil(x0 / sp) - 1;
         }
       }
+      if (this.bounded) idx = Math.max(0, Math.min(this.count - 1, idx));
       x1 = idx * sp;
     } else {
-      x1 = projected;
+      x1 = this.clamp(projected);
     }
 
     if (Math.abs(x1 - x0) < 0.5 && Math.abs(v0) < 5) {
@@ -470,7 +519,10 @@ export class ScrollEngine {
     // Momentum-chosen landings may carry on up to three items further when
     // the scroll is too fast to stop cleanly at the first.
     for (let step = 0; step < (snap ? 4 : 1) && !best; step++) {
-      const target = x1 + step * dir * sp;
+      const target = this.clamp(x1 + step * dir * sp);
+      // Running on past the last item is not an option when there is no
+      // wrap: the clamp would put every further step on the same place.
+      if (step > 0 && target === x1) break;
       const D = Math.abs(target - x0);
       const toward = dir !== 0 && Math.sign(target - x0) === dir;
       // Running on is only ever an option while the item after this one is
@@ -608,16 +660,20 @@ export class ScrollEngine {
     this.chaseCap = Infinity;
     this.velocity = 0;
     this.prevSpeed = 0;
-    this.current = index * this.spacing;
+    this.current = this.clamp(index * this.spacing);
     this.target = this.current;
   }
 
   scrollToIndex(index: number) {
-    const total = this.count * this.spacing;
     const base = index * this.spacing;
-    // Travel to the nearest wrapped copy of the requested item.
-    const wraps = Math.round((this.current - base) / total);
     this.absorbing = false;
+    if (this.bounded) {
+      this.plan(base, false);
+      return;
+    }
+    // Travel to the nearest wrapped copy of the requested item.
+    const total = this.count * this.spacing;
+    const wraps = Math.round((this.current - base) / total);
     this.plan(base + wraps * total, false);
   }
 }

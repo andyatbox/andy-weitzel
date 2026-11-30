@@ -3,18 +3,12 @@
 import { useEffect, useState } from "react";
 import type { PortableTextBlock } from "@portabletext/react";
 import { sanity, urlFor } from "./sanity";
-import {
-  CATEGORY,
-  ID_BY_CATEGORY,
-  LABELS,
-  type PortfolioId,
-} from "./portfolioMeta";
+import { inPortfolio } from "./portfolioMeta";
 
-// What the portfolios are lives in lib/portfolioMeta, which the server can
-// read too; it is re-exported here so client code has one import for the
-// portfolios whether it wants the data or the fetching of it.
-export { CATEGORY, LABELS, PORTFOLIO_IDS } from "./portfolioMeta";
-export type { PortfolioId } from "./portfolioMeta";
+// What the portfolio is lives in lib/portfolioMeta, which the server can read
+// too; it is re-exported here so client code has one import whether it wants
+// the data or the fetching of it.
+export { CATEGORIES, PORTFOLIO_LABEL, inPortfolio } from "./portfolioMeta";
 
 export interface PortfolioItem {
   id: string;
@@ -35,13 +29,6 @@ export interface PortfolioItem {
   /** Tag slugs from the CMS; the words for them live in lib/tags. */
   tags?: string[];
 }
-
-export interface Portfolio {
-  label: string;
-  items: PortfolioItem[];
-}
-
-export type Portfolios = Record<PortfolioId, Portfolio>;
 
 type RawImage = Parameters<typeof urlFor>[0];
 
@@ -93,22 +80,26 @@ const LIST_QUERY = `*[_type == "project" && defined(thumbnail)] | order(orderRan
   "slides": gallery[_type == "image" || _type == "imagesSlide"]{ ..., images[] }
 }`;
 
-/** Fetches both portfolios' teasers (title + 16:9 thumbnail + slug) from Sanity. */
-export function usePortfolios(): Portfolios | null {
-  const [portfolios, setPortfolios] = useState<Portfolios | null>(null);
+/**
+ * The portfolio's teasers (title + 16:9 thumbnail + slug) from Sanity, in
+ * Sanity's own order.
+ *
+ * One list. This used to split the same fetch into two portfolios by
+ * category; the query was already ordered across all of them, so dropping the
+ * split is what interleaves the former Experiential and Branding work into
+ * the order the studio has it in.
+ */
+export function usePortfolioItems(): PortfolioItem[] | null {
+  const [items, setItems] = useState<PortfolioItem[] | null>(null);
 
   useEffect(() => {
     let alive = true;
     sanity.fetch<RawProject[]>(LIST_QUERY).then((rows) => {
       if (!alive) return;
-      const next: Portfolios = {
-        interactive: { label: LABELS.interactive, items: [] },
-        branding: { label: LABELS.branding, items: [] },
-      };
+      const next: PortfolioItem[] = [];
       for (const row of rows) {
-        const id = ID_BY_CATEGORY[row.category];
-        if (!id) continue;
-        next[id].items.push({
+        if (!inPortfolio(row.category)) continue;
+        next.push({
           id: row._id,
           title: row.title,
           slug: row.slug,
@@ -149,14 +140,14 @@ export function usePortfolios(): Portfolios | null {
             .url(),
         });
       }
-      setPortfolios(next);
+      setItems(next);
     });
     return () => {
       alive = false;
     };
   }, []);
 
-  return portfolios;
+  return items;
 }
 
 // ---- Full project content (fetched per slug when a project is opened) -------

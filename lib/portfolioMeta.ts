@@ -1,32 +1,34 @@
 /**
- * What the two portfolios *are*: their ids, what they are called, and the
- * Sanity categories they map onto.
+ * What the portfolio *is*: what it is called, where it lives, and which
+ * Sanity categories count as part of it.
  *
- * Apart from the hooks next door in lib/portfolios, which fetch them, because
+ * Apart from the hooks next door in lib/portfolios, which fetch it, because
  * this has to be readable on the server — the route segment validates an
  * address and titles a page from it — and a module that imports a React hook
  * cannot be. lib/portfolios re-exports all of it, so client code can go on
  * importing from the one place.
+ *
+ * There used to be two of these, Experiential and Branding, with a switcher
+ * between them. They are one list now: the split asked a visitor to choose a
+ * category before seeing any work, and the tag filter answers that question
+ * better — it is built from what the projects actually carry rather than from
+ * two buckets they were sorted into years ago. The old shape is at the git
+ * tag `pre-single-portfolio`.
  */
 
-// The ids are the originals and stay: they are what the Sanity category map
-// below is keyed by. The label and the URL segment both read "experiential".
-export type PortfolioId = "interactive" | "branding";
+export const PORTFOLIO_LABEL = "Portfolio";
 
-export const PORTFOLIO_IDS: PortfolioId[] = ["interactive", "branding"];
+/**
+ * The Sanity `category` values that belong here, and the order the portfolio
+ * is read in when two projects are otherwise equal. The dataset also holds
+ * `advertising-rich-media` projects; nothing lists that value, so they are
+ * dropped by the fetch in lib/portfolios exactly as they were before.
+ *
+ * Within the list, order is Sanity's own `orderRank` across *all* of them —
+ * the two former portfolios interleave rather than sitting end to end.
+ */
+export const CATEGORIES: readonly string[] = ["immersive-ux", "branding-print"];
 
-export const LABELS: Record<PortfolioId, string> = {
-  interactive: "Experiential",
-  branding: "Branding",
-};
-
-// Our app portfolios map onto Sanity category values. The dataset may still
-// hold `advertising-rich-media` projects; with no id mapped to it they're
-// simply dropped from the fetch in lib/portfolios.
-export const CATEGORY: Record<PortfolioId, string> = {
-  interactive: "immersive-ux",
-  branding: "branding-print",
-};
-
-export const ID_BY_CATEGORY: Record<string, PortfolioId | undefined> =
-  Object.fromEntries(PORTFOLIO_IDS.map((id) => [CATEGORY[id], id]));
+export function inPortfolio(category: string | undefined): boolean {
+  return !!category && CATEGORIES.includes(category);
+}

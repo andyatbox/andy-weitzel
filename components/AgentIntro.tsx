@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { LABELS, PORTFOLIO_IDS, type PortfolioId } from "@/lib/portfolios";
+
 import LogoMark from "./LogoMark";
 import NameWheel from "./NameWheel";
 import IntroCube from "./IntroCube";
@@ -11,11 +11,12 @@ import type { Greeting } from "@/app/api/greeting/route";
 
 /**
  * A sentence, as pieces rather than a string, so a phrase inside it can be
- * underlined and clickable — a portfolio's name is both what it is called and
- * a way into it.
+ * underlined and clickable — a way into the work from the question itself.
+ * Nothing in the script uses it at the moment; the machinery stays for one
+ * that wants to.
  */
 interface Beat {
-  parts: { text: string; link?: PortfolioId }[];
+  parts: { text: string; link?: boolean }[];
   /** Rest after this beat before the next starts. Everything else runs on. */
   pause?: boolean;
 }
@@ -44,12 +45,11 @@ const BEAT_PAUSE = 1150; // ms of silence after the greeting (see Beat.pause)
 // When there's weather to show, the panel starts arriving first and the
 // typing follows partway through its entrance.
 const PANEL_LEAD_MS = 700;
-// How long after the last character the agent still counts as talking.
-const TALK_GRACE_MS = 110;
-// How far *before* a sentence ends the agent starts settling. The idle ramp
-// takes about this long, so beginning it here means the scene arrives at rest
-// as the last character lands, instead of carrying on afterwards.
-const LEAD_OUT_MS = 380;
+// Whether characters were still appearing — and how far before a sentence
+// ended the scene began settling — used to be tracked here and handed to the
+// backdrop, which swayed while the agent typed. The reel is flat and steered
+// by the cursor now, so nothing listens, and the per-character state that
+// drove it is gone with it.
 
 // Floor on the shrink-to-fit below. The gate does not scroll, so this is the
 // point past which it would rather clip than go on shrinking — low enough
@@ -65,8 +65,24 @@ const LOGO_RATIO = 1.45;
 
 // Shape only. Both pills take their size from the shrink-to-fit below, in
 // `em` padding so a pill keeps its proportions at any of them.
-const PILL =
-  "inline-flex shrink-0 items-center rounded-full border-2 border-white font-medium text-white transition-colors hover:bg-white hover:text-black";
+//
+// The way in is the only solid thing on the gate: a white slab at rest that
+// empties into the outlined pill the portfolio buttons used to be when the
+// cursor reaches it, so the two states are one button rather than two
+// designs.
+//
+// `mix-blend-mode: screen` is what makes the label a hole rather than ink:
+// under screen, white stays white and black resolves to whatever is behind
+// it, so the slab reads as white and the words show the reel running under
+// the gate. It only works while nothing between here and the canvas isolates
+// the blend — see the stacking notes where the scrim and the copy column are
+// laid out, which is why neither carries a z-index any more.
+// `font-semibold` against a family that ships one weight (500) asks the
+// browser to synthesise the bolder face. It is the only way to get weight
+// here, and it earns its keep twice over: the thicker strokes are a bigger
+// hole for the reel to show through.
+const PILL_SOLID =
+  "inline-flex shrink-0 items-center rounded-full border-2 border-white bg-white font-semibold text-black transition-colors hover:bg-transparent hover:text-white";
 // The quiet row (Resumé / Contact) is secondary by size and by its single
 // hairline border, not by being faded — at 30% border and 70% type it read
 // as disabled next to the portfolio pills. Both are full strength now.
@@ -87,7 +103,7 @@ export default function AgentIntro({
   width,
   height,
 }: {
-  onChoose: (id: PortfolioId) => void;
+  onChoose: () => void;
   onOpenInfo: (kind: "resume" | "contact") => void;
   onOpenReel: () => void;
   hiding: boolean;
@@ -111,11 +127,6 @@ export default function AgentIntro({
 
   const [greeting, setGreeting] = useState<Greeting | null>(null);
   const [typed, setTyped] = useState(0);
-  // Whether characters are appearing *right now*. Distinct from "not finished
-  // yet": the counter sits still through the rest after the greeting, and the
-  // scene has to settle in that gap for the start/stop to read.
-  const [talking, setTalking] = useState(false);
-  const talkingRef = useRef(false);
 
   // Hold the whole sequence until the lookup answers (or fails), so the
   // panel and the copy arrive together rather than the panel landing late
@@ -162,7 +173,7 @@ export default function AgentIntro({
   // the script, so typing stays a single counter while the markup stays rich.
   const segments: {
     text: string;
-    link?: PortfolioId;
+    link?: boolean;
     start: number;
     beat: number;
   }[] = [];
@@ -202,8 +213,6 @@ export default function AgentIntro({
     let t0 = 0;
     let held = 0; // accumulated pause time, so pauses don't shorten the script
     let lastStop = -1;
-    let lastN = 0;
-    let lastAdvance = -Infinity; // not "advanced at navigation start"
     const startAfter = hasPanel ? PANEL_LEAD_MS : 0;
     const tick = (now: number) => {
       if (!t0) t0 = now + startAfter;
@@ -228,42 +237,12 @@ export default function AgentIntro({
         }
       }
       n = Math.min(n, script.length);
-      // Grace window rather than a bare "did it advance this frame": at ~13ms
-      // a character against a ~17ms frame, two frames occasionally land inside
-      // one character and the state flickered off and straight back on.
-      if (n > lastN) lastAdvance = now;
-      lastN = n;
-      // Start settling before the typing stops. Only a rest or the finish
-      // counts: sentences otherwise run straight on, and settling at every
-      // full stop would settle the scene while characters were still appearing.
-      // The lead is capped to a share of the run's own length, or a short one
-      // ("Hello!") would be entirely inside the lead and never animate at all.
-      const si = pauses.current.findIndex((e) => e >= n);
-      const end = si === -1 ? script.length : pauses.current[si];
-      const from = si <= 0 ? 0 : pauses.current[si - 1] + 1;
-      const sentenceMs = ((end - from) / CHARS_PER_SEC) * 1000;
-      const lead = Math.min(LEAD_OUT_MS, sentenceMs * 0.35);
-      const msLeft = ((end - n) / CHARS_PER_SEC) * 1000;
-      const advancing =
-        n < script.length &&
-        now - lastAdvance < TALK_GRACE_MS &&
-        msLeft > lead;
-      if (advancing !== talkingRef.current) {
-        talkingRef.current = advancing;
-        setTalking(advancing);
-      }
       setTyped(n);
       if (n < script.length) raf = requestAnimationFrame(tick);
-      else {
-        talkingRef.current = false;
-        setTalking(false);
-      }
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [script, hasPanel]);
-
-  const speaking = talking;
 
   // The block that has to fit: the monogram, the panel, the copy and the two
   // answer rows. The copy used to centre itself while it was still one line
@@ -343,34 +322,18 @@ export default function AgentIntro({
     if (Math.abs(next - capFit) > 0.004) setCapFit(next);
   }, [script, width, height, capFit, hasPanel, typed]);
 
-  // "Portfolios:" rides the pills' own line or it is not there at all — a
-  // label alone above them is a heading, which is not what it is. Measured
-  // rather than guessed at a breakpoint: the pills carry the copy's
-  // shrink-to-fit, so whether it fits is a question about this window at this
-  // size. The label keeps its box while hidden (out of flow, so the pills
-  // never move), which means the sum below is the same hypothetical row
-  // either way and the answer cannot flip-flop with its own result.
-  const answerRef = useRef<HTMLDivElement>(null);
-  const [labelFits, setLabelFits] = useState(true);
-  // Also before paint: the row starts out assuming the label fits, and a
-  // measurement taken after the frame let a too-long row show for one.
-  useLayoutEffect(() => {
-    const row = answerRef.current;
-    if (!row) return;
-    const gap = parseFloat(getComputedStyle(row).columnGap) || 0;
-    let used = -gap;
-    for (const el of Array.from(row.children)) {
-      used += (el as HTMLElement).offsetWidth + gap;
-    }
-    setLabelFits(used <= row.clientWidth);
-  }, [width, height, capFit, revealed, showLinks]);
-
   const capSize = `calc(${capBase} * ${capFit.toFixed(3)})`;
   const panelSize = `calc(${isPhone ? "clamp(20px, 5.6vw, 24px)" : "clamp(22px, 2.3vw, 36px)"} * ${capFit.toFixed(3)})`;
   // The answer rows are part of the measured block now, so they take the same
   // factor as the copy: the whole gate shrinks as one thing and there is never
   // a size where the type fits but the buttons don't.
   const pillSize = `calc(${isPhone ? "clamp(15px, 4.4vw, 18px)" : "clamp(17px, 1.6vw, 22px)"} * ${capFit.toFixed(3)})`;
+  // The way in is the loudest thing on the gate after the wordmark, so it is
+  // sized well past the quiet row rather than a notch above it — and the
+  // padding is pulled in, since at this size the type can carry the button
+  // without a wide collar around it. A phone gets less of the rise: there is
+  // only so much room, and this has to sit on one line.
+  const heroPillSize = `calc(${isPhone ? "clamp(19px, 5.4vw, 23px)" : "clamp(23px, 2.4vw, 34px)"} * ${capFit.toFixed(3)})`;
   const quietSize = `calc(${isPhone ? "clamp(13px, 3.6vw, 15px)" : "clamp(14px, 1.15vw, 16px)"} * ${capFit.toFixed(3)})`;
   // Spacing inside the block is set against the headline rather than in fixed
   // px, so the parts keep their relationship to each other as it scales.
@@ -390,15 +353,20 @@ export default function AgentIntro({
     >
       {/* The reel owns the whole viewport behind the copy, wrapped round a
           curved half-dome the pointer turns. */}
-      <IntroCube speaking={speaking} visible={!hiding} />
+      <IntroCube visible={!hiding} />
 
       {/* A quiet bed for the copy. The reel is bright and busy — white type
           straight over it loses whole phrases whenever a pale frame comes up.
           A scrim between the two keeps the reel's own colour intact rather
           than dimming the scene itself. */}
+      {/* No z-index, here or on the column below: both are positioned and
+          come after the canvas in source order, which already puts them in
+          front of it. A z-index would make each one an isolated blend group,
+          and the way-in button two levels down blends with the reel through
+          both of them. */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 z-[5] bg-black/45"
+        className="pointer-events-none absolute inset-0 bg-black/45"
       />
 
       {/* The gate never scrolls. It is one block that measures itself and
@@ -406,7 +374,7 @@ export default function AgentIntro({
           scroll to. The monogram and the wordmark used to sit in the top
           corners above it; they are part of the block now, which is why
           there is no header here any more. */}
-      <div className="relative z-10 flex h-full w-full flex-col overflow-hidden">
+      <div className="relative flex h-full w-full flex-col overflow-hidden">
         {/* Captions ride over the cube. */}
         <main
           ref={mainRef}
@@ -461,9 +429,9 @@ export default function AgentIntro({
                         <span
                           role="button"
                           tabIndex={vis ? 0 : -1}
-                          onClick={() => vis && onChoose(seg.link!)}
+                          onClick={() => vis && onChoose()}
                           onKeyDown={(e) => {
-                            if (vis && (e.key === "Enter" || e.key === " ")) onChoose(seg.link!);
+                            if (vis && (e.key === "Enter" || e.key === " ")) onChoose();
                           }}
                           className="cursor-pointer underline decoration-2 underline-offset-4 transition-opacity hover:opacity-60"
                         >
@@ -487,47 +455,33 @@ export default function AgentIntro({
                 as two separate things on a tall window and made the fit a
                 negotiation between them; in the measured block they ride the
                 same shrink and the group centres as one. */}
+            {/* One way in. There were two pills here under a "Portfolios:"
+                label, which asked a visitor to sort the work into categories
+                before they had seen any of it; the tag filter asks the same
+                question better, and only once there is something to look
+                at. */}
             <div
-              ref={answerRef}
-              className="relative flex flex-wrap items-center justify-start gap-3"
+              className="flex flex-wrap items-center justify-start gap-3"
               style={{ ...rowIn(showLinks), marginTop: gapRows }}
             >
-              {/* Pinned inside the row while hidden rather than unmounted —
-                  see `labelFits`. */}
-              <span
-                aria-hidden={!labelFits}
-                className="shrink-0 font-medium text-white/60"
+              <MagneticPill
+                active={showLinks}
+                onClick={onChoose}
+                className={PILL_SOLID}
                 style={{
-                  fontSize: pillSize,
-                  ...(labelFits
-                    ? null
-                    : {
-                        position: "absolute",
-                        left: 0,
-                        top: 0,
-                        visibility: "hidden",
-                      }),
+                  fontSize: heroPillSize,
+                  padding: "0.36em 0.92em",
+                  mixBlendMode: "screen",
                 }}
               >
-                Portfolios:
-              </span>
-              {PORTFOLIO_IDS.map((id) => (
-                <MagneticPill
-                  key={id}
-                  active={showLinks}
-                  onClick={() => onChoose(id)}
-                  className={PILL}
-                  style={{ fontSize: pillSize, padding: "0.55em 1.3em" }}
-                >
-                  {LABELS[id]}
-                </MagneticPill>
-              ))}
+                My Portfolio
+              </MagneticPill>
             </div>
-            {/* Left-aligned like the row above it, with the hairline running
-                out to the right instead of bracketing the pair — the same
-                motif, squared up to the copy's edge. */}
+            {/* Left-aligned like the row above it. A hairline used to run out
+                to the right of these, bracketing the block; with one solid
+                button over them the row has enough to hold it down. */}
             <div
-              className="flex items-center gap-4"
+              className="flex items-center"
               style={{ ...rowIn(showLinks), marginTop: gapQuiet }}
             >
               <span className="flex flex-wrap items-center gap-2">
@@ -559,7 +513,6 @@ export default function AgentIntro({
                   Contact
                 </button>
               </span>
-              <span className="h-px flex-1 bg-white/20" />
             </div>
 
           </div>

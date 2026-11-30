@@ -7,25 +7,43 @@ dataset. `npm run dev` (defaults to port 3000).
 Site is currently **noindex'd** (`app/layout.tsx` + `public/robots.txt`) while
 content is being finished — remove both before public launch.
 
+**One portfolio.** There were two, Experiential and Branding, with a switcher
+between them; they were merged into a single list at `/portfolio` on
+2026-11-30. The split asked a visitor to choose a category before seeing any
+work, and the tag filter answers that question better. Everything the old
+shape needed — the switch animation, the per-portfolio remount, the pills in
+the rail and in the open project — is gone rather than hidden, so **the way
+back is the git tag `pre-single-portfolio`**, not a flag.
+
 ## Architecture
 
-- **`components/PortfolioApp.tsx`** — root orchestrator. Owns portfolio
-  switching, the open/close project animation state, the slide-reveal intro,
-  window-level scroll/drag input, the hover tooltip, the tag filter, and
-  mounts everything else. Two lists live here: `allItems`, the whole
-  portfolio, and `items`, the part of it the tags let through. The filtered
+- **`components/PortfolioApp.tsx`** — root orchestrator. Owns the open/close
+  project animation state, the slide-reveal intro, window-level scroll/drag
+  input, the hover tooltip, the tag filter, and mounts everything else. Two
+  lists live here: `everything`, the whole portfolio, and `items`, the part of
+  it the tags let through. The filtered
   one is what everything counts in — the engine's slots, the menu's rows,
   prev/next, the bottom strip — while the gallery gets both, because a
   teaser that has just been filtered out still has to be on screen long
   enough to fade. The filter is deliberately not in the address: it is a way
-  of looking at a portfolio, not a place. Tags clear on a portfolio switch,
-  since they are scoped to what the portfolio in front of you carries and
-  keeping them could land on one where nothing matches.
+  of looking at a portfolio, not a place. What shows behind the panel while
+  it is still parked at the edge on arrival is an off-white (#eeeeee) field
+  with `LogoMark` in black at the centre of it — one AW on the site rather
+  than one in markup and one in an asset. It was `public/logo-bg.svg`, a
+  650px tile of the mark knocked out of a full-bleed field of diagonal
+  stripes and scaled to cover, so the stripes were most of what showed; that
+  file is deleted (it is in the history, and at `pre-single-portfolio`). The
+  open project's nav — back, then
+  prev/next — is one column at the top right; `closeProject` is what "All
+  Projects" calls. The left corner used to hold the back button over two
+  portfolio pills, and the project sheet's copy is still inset on both sides
+  to clear a column, because a sheet indented on one side only reads as a
+  mistake.
 - **`components/AgentIntro.tsx`** — the landing gate: one centred block,
   left-aligned down a single edge — the AW monogram, the wordmark under it,
   a row of location and weather data graphics (`WeatherPanel.tsx`; data from
   `app/api/greeting`, Open-Meteo + Vercel's geo headers), and the typed
-  portfolio question. The wordmark (`NameWheel`, rolling between the name and
+  question. The wordmark (`NameWheel`, rolling between the name and
   the role) carries the *copy's* size, not one of its own: it replaced the
   typed "Hello." the script used to open with, which is why no beat sets
   `pause` any more. The monogram and the wordmark used to sit in
@@ -33,11 +51,15 @@ content is being finished — remove both before public launch.
   and the monogram is sized against the copy (`LOGO_RATIO`) rather than
   against a line of its own. One left edge for everything also retired the
   centre-until-it-wraps measurement the copy used to do against a zero-width
-  caret marker. The "Portfolios:" label before the two pills is measured the
-  same way the gate is: it shows only while the whole row fits on one line,
-  and keeps its box out of flow while hidden so the sum it is judged by does
-  not change with the answer. Under it, Reel, Resumé and Contact — the same
-  row, in the same order, as the menu's on a portfolio page. All of it rides
+  caret marker. One way in: **My Portfolio**, a white slab with the label
+  knocked out of it by `mix-blend-mode: screen` — under screen white stays
+  white and black resolves to the backdrop, so the words show the reel
+  running behind the gate. On hover it empties into the outlined pill the two
+  portfolio buttons used to be, so the two states are one button rather than
+  two designs. That blend only reaches the canvas while nothing between them
+  isolates it, which is why neither the scrim nor the copy column carries a
+  z-index any more (see the gotchas). Under it, Reel, Resumé and Contact —
+  the same row, in the same order, as the menu's on a portfolio page. All of it rides
   one shrink-to-fit (`capFit`) measured against the room the gate has, so
   nothing ever scrolls — measured in a layout effect, so the climb finishes
   inside the frame instead of being painted step by step. Nothing shows until
@@ -45,36 +67,28 @@ content is being finished — remove both before public launch.
   fonts, because the column is centred and a row arriving under the lockup
   pushes the monogram up the screen. It sits over
   **`IntroCube.tsx`** — the sizzle reel (HLS via
-  `lib/hlsVideo.ts`) as a half-skybox the pointer turns. The sky is a
-  full-screen shader: the picture is wrapped stereographically, and the lens
-  is mixed between that same projection and an ordinary rectilinear one
-  (`DOME_BEND`). The mix is the only thing that curves it — wrap and lens
-  being identical compose to an identity, which is why the sky used to show
-  dead flat at rest however it was framed (`DOME_FRAME`) — and the two agree
-  at the centre of the screen, so the bend costs nothing there and grows
-  outward. How much of the picture the screen covers (`DOME_FRAME`) is a
-  share of the largest frame the *lens* allows, solved afresh whenever the
-  window or the source changes — not a fit to the picture's bounding box.
-  The bend pulls the corners in, so a box fit was far more conservative than
-  it had to be and left a 16:9 reel cropped to a fifth of its width on a
-  phone. The two knobs pull against each other: the harder the bend, the
-  further it drags the frame's own edges inward, so a stronger curve is paid
-  for in picture. 0.8 was tried and read as distortion rather than curve —
-  straight edges in the footage bow enough to look like a fault — and
-  backing it off is what let the framing open up as far as it has. The sky's soft focus scales with how far the picture
-  is enlarged, so a sharp source stays sharp (the 1080p reel shows near
-  1:1). A morphing
-  cube → sphere → blob of the same footage used to hang in front of it,
-  riding the cursor; it was taken out in full (Nov 2026), which is why the
-  sky now carries a faint sway of its own while the agent types (`DOME_STIR`).
-  Touch steers nothing and rests dead centre. A slow drift used to stand in
-  for the pointer there, but a wander is not a return — it starts off-centre
-  and takes two minutes to come back, so a phone showed the reel parked to
-  one side with no way to straighten it.
+  `lib/hlsVideo.ts`) flat and full-bleed behind the copy, cropped exactly as
+  CSS `cover` would: a full-screen quad with the crop done in texture
+  coordinates, so there is no camera to pull back and no letterbox at any
+  window shape. What the pointer does there is the **gallery teasers' own
+  effect** — the swirl and chromatic split from `lib/pointerFx.ts`, so the
+  landing and the work answer the hand the same way. The teasers do it by
+  displacing geometry and summing additive R/G/B planes; this is one quad
+  with a fragment shader already, so it is done by sampling instead — the
+  swirl inverted (rotate the *sample* back and the picture turns forward) and
+  the channels taken from either side of the cursor's radial.
+  The reel used to be wrapped stereographically and shown through a lens bent
+  away from that wrap (`DOME_BEND`, `DOME_FRAME`), which curved it like a
+  planetarium dome and let the pointer turn the view inside it. Straight
+  edges in the footage bowed, and the frame had to be held well inside the
+  picture to leave room to turn — so it was both distorted and cropped. All
+  of that, and the sway that answered the agent's typing (`DOME_STIR`, and
+  the per-character `talking` state in `AgentIntro` that fed it), came out
+  with it.
   Replacing a Gumlet asset in place regenerated only its
   DASH output, leaving the HLS ladder on the old video — upload a new asset
-  and swap the id instead. The two portfolio buttons are `MagneticPill.tsx`,
-  which leans them toward the cursor on a rAF lerp — gated on `(pointer: fine)
+  and swap the id instead. The way-in button is `MagneticPill.tsx`,
+  which leans it toward the cursor on a rAF lerp — gated on `(pointer: fine)
   and (hover: hover)`, not on touch points, so an iPad with a trackpad keeps
   it.
 - **`components/Cursor.tsx`** — custom cursor for fine pointers (ring + dot,
@@ -86,7 +100,13 @@ content is being finished — remove both before public launch.
   stripes (312.9721 units), so the last frame equals the first and the loop is
   seamless — keep that if the art changes.
 - **`components/FilterPanel.tsx`** — what takes the rail's place while the
-  filters are up: the tags as pills, with Reset and a close X under them.
+  filters are up: the tags as pills, with a back arrow at the left of the
+  header and Reset at the right. An arrow rather than a close X or an
+  "Apply": nothing here is staged — the grid reflows under the panel as each
+  pill is touched — so "Apply" would promise a step that has already
+  happened, and an X reads as "discard" when the tags in fact stay on. The
+  arrow only says where it goes, and it is the same arrow the open project
+  uses to return to the gallery.
   The menu lays it out (pill sizes and left padding are passed in) because
   the two panels occupy the same rectangle half a second apart and anything
   measured twice drifts. The tag area shrinks and scrolls (`min-h-0`) rather
@@ -109,7 +129,9 @@ content is being finished — remove both before public launch.
   the grid's reading order alike — so the engine counts *slots* in `order`
   rather than items, and anything the filter has dropped keeps its mesh and
   its texture and simply fades. That is what lets a tag click reflow the grid
-  in place instead of rebuilding it. There are no titles in the canvas — project names
+  in place instead of rebuilding it. The scene is built once and lives for
+  the session — it used to carry `key={portfolio}`, which threw away every
+  texture on a switch. There are no titles in the canvas — project names
   live only in the DOM menu. A teaser's resting size comes from `restSize`:
   in landscape it fills the width the camera actually shows (a canvas-sized
   plane is drawn at `CAMERA_ZOOM`, leaving a tenth of the canvas blank each
@@ -155,36 +177,57 @@ content is being finished — remove both before public launch.
   pointer swirl is off in the grid — it is sized against one teaser filling
   the view and over a page of cells it smears.
 - **`components/Menu.tsx`** — the DOM nav/menu panel (logo, name, role
-  ticker, portfolio pills, then Reel, Resumé and Contact, then the infinite
-  scrolling item list), with **Project Filter** — the small grid-icon button
-  that turns the strip into the grid — set apart from all of them. In
-  landscape it rides the logo's own line, centred on the mark and pulled out
-  to the chevrons' inset so the rail reads with one right edge from top to
-  bottom; that pull is computed (`chevInset` minus the brand box's right
-  padding) because the inset ramps on wide displays while the padding steps
-  at 992px. The logo button is `block` rather than `inline-block` for the
-  same reason: an inline box's baseline gap sat the button three px low.
-  Portrait keeps it below the portfolio pills — the brand column is half a
-  phone, and a logo plus a worded button do not fit on one line there at any
-  size worth reading. It is deliberately not a fifth pill: the others choose
-  *what* you are looking at and this one changes how it is laid out, and in
-  the row it kept reading as a third portfolio. It lights up on what is
-  *applied*, not on whether the panel is open — once the panel is open this
-  whole block has slid away, and the count is the only thing that still has
-  to be readable. It is the one control in the rail with no hover effect:
-  the psychedelic warp and the morph into the grid are started by the same
-  gesture, and the warp paints over the animation it triggered. Opening the filters slides this block out (left in
-  landscape, down in portrait) and `FilterPanel` in from the opposite edge,
-  inside one clipped box; both stay mounted, since the rail's own metrics
-  are measured off the brand box. A quick tap/click
+  ticker, then the **Filters** button and its reset, then Reel, Resumé and
+  Contact, then the infinite scrolling item list). Filters stands exactly
+  where the Experiential and Branding pills used to, at their size, and it
+  carries the count inside itself: `Filters | <eye> 28 works`, or `Filters |
+  <eye> 16 of 28` once a tag is on. One control rather than a button with a
+  label beside it — how much work is on screen is what anyone who has just
+  touched a tag wants to know, and a number next to a button is read as part
+  of it anyway. The eye carries "showing", so the count can be a bare
+  number. A badge of how many *tags* were selected used to sit on it; that
+  counted the wrong thing, since two tags and six can leave the same grid.
+  Beside it, while and only while there is something to clear, a circular X
+  that calls `onResetTags` — a control whose only state is "does nothing" is
+  noise. It is drawn as a square of the *measured* button height rather than
+  stretched: `aspect-square` derives one axis from the other only while that
+  other is auto, and a stretched flex item's height is not. The row wraps, so
+  on a phone — where "Filters | 16 of 28" plus a circle will not share a line
+  however much is dropped — the X falls under the button instead of running
+  out of the rail. The button lights up on what is *applied*, not on whether the panel
+  is open — once the panel is open this whole block has slid away, and the
+  count is the only thing that still has to be readable. It is the one
+  control in the rail with no hover effect: the psychedelic warp and the
+  morph into the grid are started by the same gesture, and the warp paints
+  over the animation it triggered.
+  **Fitting it** is measured, not guessed. The grid icon is dropped first
+  when the label will not fit on one line, since it says what the words do;
+  the reset button's own width is taken off the room before that is judged.
+  Three traps, all of which bit: the room is computed from the
+  window (`brandRoom`) rather than measured off the brand block, because in
+  portrait that block is shrink-to-fit and its width is settled by this
+  button; the children are measured with `getBoundingClientRect`, because the
+  icon is an `<svg>` and SVG elements have no `offsetWidth` at all (the sum
+  came out NaN and the icon vanished everywhere); and the label is held on
+  one line for the measurement, because once it has wrapped its box is
+  narrower, the sum fits, and the icon is kept — the state the wrap was the
+  symptom of. It re-measures on `document.fonts.ready`, since the first pass
+  measures Helvetica and the display face is wider.
+  (It was briefly up on the logo's own line, right-aligned to the
+  chevrons; that is why `LogoButton` is `block` rather than `inline-block` —
+  an inline box's baseline gap sat anything aligned to the logo's centre
+  three px low, and it is worth keeping.) Opening the filters slides this
+  block out (left in landscape, down in portrait) and `FilterPanel` in from
+  the opposite edge, inside one clipped box; both stay mounted, since the
+  rail's own metrics are measured off the brand box. A quick tap/click
   on the logo returns to the landing (`returnToLanding` in PortfolioApp);
-  holding it plays the psychedelic effect instead, and a drag does neither. Landscape and
-  portrait are materially different layouts, not just a CSS breakpoint.
-  A phone held upright gives the brand block half a narrow window, which is
-  why its pills were pinned to the list's own type size; the longest label
-  needs less of that half than it was given, so `phoneRoom` spends what a
-  bigger phone has (nothing at 340px, pills half again as large at 430px).
-  Measure against "Experiential" before raising it.
+  holding it plays the psychedelic effect instead, and a drag does neither.
+  Landscape and portrait are materially different layouts, not just a CSS
+  breakpoint. A phone held upright gives the brand block half a narrow
+  window, which is why its pills were pinned to the list's own type size; the
+  longest label needs less of that half than it was given, so `phoneRoom`
+  spends what a bigger phone has (nothing at 340px, pills half again as large
+  at 430px). Measure against the Filters button before raising it.
 - **`components/PsychedelicFX.tsx`** — a *real* second WebGL context that
   samples the rendered gallery canvas as a texture and distorts it (swirl,
   domain warp, chromatic aberration). Triggered by hovering the logo/pills;
@@ -209,7 +252,11 @@ content is being finished — remove both before public launch.
   the window-level scroll/drag and the hover tooltip to stand down.
 - **`components/project/`** — the full-screen project detail overlay
   (`ProjectModal`), its image/video slider (`ProjectGallery`), portable-text
-  rendering, multi-column layout, and `ProjectStrip` — the looping prev/next
+  rendering, multi-column layout, `ScrollHint` — "SCROLL" turned a quarter
+  turn, hanging under the nav column at the right edge (it used to sit
+  centred on the *left*, which is where the nav was; it is given a box of its
+  own to rotate inside, or half its length would spread back up into the
+  buttons) — and `ProjectStrip` — the looping prev/next
   teaser strip fixed along the bottom (scroll/drag, recentres after 3s idle).
   Its thumbs grow on hover, and always where there is no hover to ask with:
   portrait, or a landscape screen 1200px or taller. A phone held upright gets
@@ -225,7 +272,20 @@ content is being finished — remove both before public launch.
   out for that.
 - **`lib/ScrollEngine.ts`** — single source of truth for scroll position
   (`target`/`current`/`velocity`), shared by the WebGL gallery and the DOM
-  menu so they stay locked in sync. Scrolls land on an item in one motion:
+  menu so they stay locked in sync.
+  **`LOOP_MIN` / `shouldLoop`**: below four items the list is not looped at
+  all. A tag that leaves two or three projects would otherwise put the same
+  teaser, and the same title, on screen twice at once, which reads as a fault
+  rather than as an endless list. `setLayout(spacing, count, bounded)` then
+  gives the engine hard ends — first item centred at one end of the travel,
+  last at the other — and everything else about it is unchanged: it still
+  plans one landing curve on to an item. The bound is enforced on `target`
+  itself, which is a getter/setter pair for the purpose, because a dozen
+  places move it and one of them (the drag in `PortfolioApp`) writes the
+  field directly from outside. `Gallery`, `Menu` and `project/ProjectStrip`
+  each ask `shouldLoop` the same question and drop their own wrap — the
+  gallery's nearest-wrapped-copy placement, the menu's repeated node strip,
+  the strip's `wrap()` — so all three agree about where the ends are. Scrolls land on an item in one motion:
   when input ends it plans a single quintic landing curve from the current
   position *and speed* to the chosen item (zero speed on arrival) — no
   coast-then-snap. Trackpad momentum tails are detected as they start and
@@ -297,23 +357,27 @@ content is being finished — remove both before public launch.
   and they are taken in reading order with whole cells before clipped ones —
   sorting by distance from the middle of the view skipped the top row in
   favour of the second.
-- **`lib/portfolios.ts`** — Sanity queries + types. Two portfolios
-  (`interactive` / `branding`) map to Sanity category values `immersive-ux` /
-  `branding-print`; `advertising-rich-media` projects are dropped. Each
-  project also carries `tags`, a list of slugs (see `lib/tags.ts`). Gallery
-  `imagesSlide` entries (multi-image uploads) are flattened into single slides
-  here, so nothing downstream knows about them. The ids are historical: the
-  `interactive` portfolio is called **Experiential** and lives at
-  `/experiential`. Both the label and the id live in **`lib/portfolioMeta.ts`**
-  rather than here, because a module the server reads cannot import a React
-  hook — see the hard rules — and `portfolios.ts` re-exports them so client
-  code still has one import.
+- **`lib/portfolios.ts`** — Sanity queries + types. `usePortfolioItems`
+  returns **one list**, in Sanity's own `orderRank` across all of it, so the
+  former Experiential and Branding work interleaves rather than sitting end
+  to end. Which categories count is `CATEGORIES` in
+  **`lib/portfolioMeta.ts`** (`immersive-ux`, `branding-print`);
+  `advertising-rich-media` projects are dropped by having no entry there, as
+  before. The label and that list live in `portfolioMeta` rather than here
+  because a module the server reads cannot import a React hook — see the hard
+  rules — and `portfolios.ts` re-exports them so client code still has one
+  import. Each project also carries `tags`, a list of slugs (see
+  `lib/tags.ts`). Gallery `imagesSlide` entries (multi-image uploads) are
+  flattened into single slides here, so nothing downstream knows about them.
 - **`lib/routes.ts`** — every URL on the site and the one place that maps
-  between them and app state: `/`, `/experiential`, `/experiential/<slug>`,
-  and `?panel=resume|contact|reel` for the three overlays (a query, so an
-  overlay keeps whatever page it was opened over, and back closes it rather
-  than leaving the page). Also the document titles. No `"use client"`: the
-  route segment reads it on the server.
+  between them and app state: `/`, `/portfolio`, `/portfolio/<slug>`, and
+  `?panel=resume|contact|reel` for the three overlays (a query, so an overlay
+  keeps whatever page it was opened over, and back closes it rather than
+  leaving the page). `LEGACY_PATHS` / `legacyRedirect` carry the old
+  `/experiential/<slug>` and `/branding/<slug>` addresses over with a 307:
+  the projects did not move, and a link someone was given should not 404.
+  Also the document titles. No `"use client"`: the route segment reads it on
+  the server.
 - **`app/[[...path]]/page.tsx`** — *every* address resolves to this one page
   component, which validates the segments (`notFound()` otherwise, see
   `app/not-found.tsx`) and sets the title and canonical. The app then moves
@@ -380,9 +444,9 @@ the chrome (white), not the light panels, which all set their own.
   restore can remount the app.
 - **A module a server component imports cannot import a React hook** — the
   compiler refuses it outright, whether or not the hook is ever called. This
-  is why the portfolio ids and labels sit in `lib/portfolioMeta.ts` apart
-  from the hooks in `lib/portfolios.ts`: the route segment needs the labels
-  to title a page. Anything else both sides need goes there too, not into
+  is why the portfolio's label and categories sit in `lib/portfolioMeta.ts`
+  apart from the hooks in `lib/portfolios.ts`: the route segment needs the
+  label to title a page. Anything else both sides need goes there too, not into
   `portfolios.ts`.
 - **Page metadata inherits, so leave `robots` alone.** The root layout sets
   `noindex, nofollow, nocache` and route metadata sets only a title and a
@@ -391,7 +455,7 @@ the chrome (white), not the light panels, which all set their own.
 - **Never use `100vh`** for sizing — always `window.innerHeight` via
   `lib/useViewport.ts`. Mobile browser chrome makes `100vh` wrong.
 - **Hooks run unconditionally, before any early return.** This component tree
-  returns `null` until `viewport`/`portfolios` load. Any effect that reads a
+  returns `null` until `viewport`/`allItems` load. Any effect that reads a
   ref to DOM rendered *after* that guard must include the `ready` boolean in
   its dependency array, or it fires once during the loading render (captures
   a null ref) and never re-runs. This exact bug silently broke the hover
@@ -412,6 +476,17 @@ the chrome (white), not the light panels, which all set their own.
 
 ## Known gotchas worth remembering
 
+- **A stacking context isolates `mix-blend-mode`.** The landing's My
+  Portfolio button is a white slab with its label knocked out by
+  `mix-blend-mode: screen`, which only works while it can reach the reel's
+  canvas: anything between them that creates a stacking context — a
+  `z-index` on a positioned element, `opacity` below 1, a transform, a filter
+  — becomes the blend group and the label goes solid black. That is why
+  neither the scrim nor the copy column in `AgentIntro` carries a z-index any
+  more; they are positioned and come after the canvas in source order, which
+  already puts them in front of it. Check this by diffing two clipped
+  screenshots of the label a second apart: if the reel is showing through,
+  the pixels change while the white beside them is byte-identical.
 - **Shaders live in JS template literals** — a backtick in a GLSL comment ends
   the string and breaks the build. Write names in comments without them.
 - **Tailwind's `scale-*`/`rotate-*` set the standalone `scale`/`rotate`

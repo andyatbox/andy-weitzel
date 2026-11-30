@@ -3,8 +3,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
-import type { PortfolioId, PortfolioItem } from "@/lib/portfolios";
-import type { ScrollEngine } from "@/lib/ScrollEngine";
+import type { PortfolioItem } from "@/lib/portfolios";
+import { shouldLoop, type ScrollEngine } from "@/lib/ScrollEngine";
 import type { GridScroll } from "@/lib/GridScroll";
 import { applyCover, useItemTextures } from "@/lib/textures";
 import { driveTeaserPlayback, useTeaserVideo } from "@/lib/teaserVideo";
@@ -224,7 +224,6 @@ interface GalleryProps {
    * parked. The scroll engine counts slots in here, not items.
    */
   order: number[];
-  portfolio: PortfolioId;
   isLandscape: boolean;
   engine: ScrollEngine;
   opened: boolean;
@@ -232,9 +231,9 @@ interface GalleryProps {
   // the canvas resize. `t` is progress (0=closed, 1=open); `w`/`h` are the
   // live eased canvas size; `animating` is true only during a transition.
   anim: { t: number; w: number; h: number; animating: boolean };
-  // False while the gallery is off-screen (splash still up, or mid portfolio
-  // switch). Teaser video stays dormant until it's actually visible, so
-  // nothing streams behind a cover.
+  // False while the gallery is off-screen (the splash still up, or the grid
+  // in front of it). Teaser video stays dormant until it's actually visible,
+  // so nothing streams behind a cover.
   visible: boolean;
   /** True while the filters are up: the strip morphs into the grid. */
   gridOpen: boolean;
@@ -257,7 +256,6 @@ interface GalleryProps {
 export default function Gallery({
   items,
   order,
-  portfolio,
   isLandscape,
   engine,
   opened,
@@ -290,8 +288,10 @@ export default function Gallery({
       {/* Canvas (gap) background. Images sit on their own black backing so the
           additive RGB-shift channels still sum correctly; see ChannelPlanes. */}
       <color attach="background" args={["#070707"]} />
+      {/* No remount key any more: there is one portfolio, so the scene is
+          built once and lives for the session. It used to be keyed on which
+          portfolio was showing, which threw away every texture on a switch. */}
       <GalleryScene
-        key={portfolio}
         items={items}
         order={order}
         isLandscape={isLandscape}
@@ -322,7 +322,7 @@ function GalleryScene({
   hitRef,
   labelRef,
   onIndexChange,
-}: Omit<GalleryProps, "portfolio">) {
+}: GalleryProps) {
   const { size, camera, gl, scene } = useThree();
   // Only while closed: an open project fills the window exactly, and this is
   // the resting value React writes to the mesh whenever the canvas resizes —
@@ -568,10 +568,15 @@ function GalleryScene({
     [geoms],
   );
 
+  // Whether the strip is an endless loop or a list with two ends. A tag that
+  // leaves two or three projects would otherwise show the same teaser twice
+  // at once, which reads as a fault rather than as an endless list.
+  const looping = shouldLoop(shown);
+
   useEffect(() => {
     // Slots, not items: a filtered strip is as long as what it shows.
-    engine.setLayout(spacing, Math.max(1, shown));
-  }, [engine, spacing, shown]);
+    engine.setLayout(spacing, Math.max(1, shown), !looping);
+  }, [engine, spacing, shown, looping]);
 
   // Track the cursor in canvas-local NDC. Skipped entirely on touch devices.
   useEffect(() => {
@@ -902,8 +907,12 @@ function GalleryScene({
 
       if (member) {
         let p = slot * spacingUsed - currentUsed;
-        p = ((p % total) + total) % total;
-        if (p > total / 2) p -= total;
+        // Nearest wrapped copy, or simply where it is: a bounded strip has a
+        // first and a last, and the engine will not scroll past either.
+        if (looping) {
+          p = ((p % total) + total) % total;
+          if (p > total / 2) p -= total;
+        }
         const stripX = isLandscape ? 0 : p;
         const stripY = isLandscape ? -p : 0;
 

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import type { PortfolioItem } from "@/lib/portfolios";
+import { shouldLoop } from "@/lib/ScrollEngine";
 
 // Thumb heights (px). Minimized it's just a row of thumbs; enlarged — on hover,
 // and always on portrait phones and on landscape screens 1200px or taller — the
@@ -79,9 +80,14 @@ export default function ProjectStrip({
 }) {
   const n = items.length;
   const minPitch = MIN_H * ASPECT + 8;
+  // Too few to loop: the same thumb would appear twice in one row, which
+  // reads as a fault rather than as an endless strip. It then runs from the
+  // first centred to the last centred, like the rail beside it — the same
+  // rule, at the same threshold (see LOOP_MIN in lib/ScrollEngine).
+  const looping = shouldLoop(n);
   // Enough copies that the loop is wider than the window plus a thumb either
   // side, at the smallest (most numerous) thumb size.
-  const reps = n ? Math.max(1, Math.ceil((width / minPitch + 3) / n)) : 0;
+  const reps = !n ? 0 : looping ? Math.max(1, Math.ceil((width / minPitch + 3) / n)) : 1;
   const total = n * reps;
   const forced = !isLandscape || height >= 1200;
   const maxH = isLandscape
@@ -111,8 +117,8 @@ export default function ProjectStrip({
     wasVisible: false,
     justDragged: false,
   });
-  const props = useRef({ activeIndex, visible, forced, maxH, titleH, n, total, width, isTouch });
-  props.current = { activeIndex, visible, forced, maxH, titleH, n, total, width, isTouch };
+  const props = useRef({ activeIndex, visible, forced, maxH, titleH, n, total, width, isTouch, looping });
+  props.current = { activeIndex, visible, forced, maxH, titleH, n, total, width, isTouch, looping };
 
   // The drag in progress, if any (see the drag/wheel effect below).
   const drag = useRef<{
@@ -150,7 +156,11 @@ export default function ProjectStrip({
       // way round the loop.
       if (P.activeIndex !== L.shownActive) {
         L.shownActive = P.activeIndex;
-        if (P.activeIndex >= 0) L.target += wrap(P.activeIndex - L.target, P.n);
+        // The short way round, or simply there when there is no round.
+        if (P.activeIndex >= 0)
+          L.target += P.looping
+            ? wrap(P.activeIndex - L.target, P.n)
+            : P.activeIndex - L.target;
         L.lastInteract = -Infinity;
       }
       // Left alone after browsing: drift back to centre the open project.
@@ -160,7 +170,9 @@ export default function ProjectStrip({
         !drag.current &&
         now - L.lastInteract > RECENTRE_MS
       ) {
-        const off = wrap(P.activeIndex - L.target, P.n);
+        const off = P.looping
+          ? wrap(P.activeIndex - L.target, P.n)
+          : P.activeIndex - L.target;
         if (Math.abs(off) > 0.001) L.target += off;
       }
 
@@ -184,7 +196,7 @@ export default function ProjectStrip({
       for (let k = 0; k < P.total; k++) {
         const node = nodeRefs.current[k];
         if (!node) continue;
-        const x = wrap(k - L.pos, P.total) * pitch;
+        const x = (P.looping ? wrap(k - L.pos, P.total) : k - L.pos) * pitch;
         if (Math.abs(x) > half + pitch) {
           node.style.visibility = "hidden";
           continue;
@@ -231,13 +243,21 @@ export default function ProjectStrip({
     if (!el) return;
     const L = live.current;
     let snapTimer: ReturnType<typeof setTimeout> | undefined;
+    // Hard ends while the strip is too short to loop: a wheel, a drag and a
+    // fling all go through here, so one clamp covers the lot. Read off the
+    // live props rather than the closure, since a filter can change the
+    // count under a gesture.
+    const hold = (x: number) => {
+      const P = props.current;
+      return P.looping ? x : Math.max(0, Math.min(P.n - 1, x));
+    };
 
     const onWheel = (e: WheelEvent) => {
       if (!props.current.visible) return;
       e.preventDefault();
       const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
       const px = e.deltaMode === 1 ? d * 16 : e.deltaMode === 2 ? d * window.innerWidth : d;
-      L.target += px / pitchNow();
+      L.target = hold(L.target + px / pitchNow());
       L.lastInteract = performance.now();
       // Settle on a whole thumb once the wheel goes quiet.
       clearTimeout(snapTimer);
@@ -272,7 +292,7 @@ export default function ProjectStrip({
         document.body.classList.add("cursor-drag");
       }
       const pitch = pitchNow();
-      L.pos = D.startPos - dx / pitch;
+      L.pos = hold(D.startPos - dx / pitch);
       L.target = L.pos;
       const now = performance.now();
       const step = (D.lastX - e.clientX) / pitch;
@@ -288,7 +308,7 @@ export default function ProjectStrip({
       if (!D.moved) return;
       document.body.classList.remove("cursor-drag");
       // Fling, then land on a whole thumb.
-      L.target = Math.round(L.pos + D.vel * 220);
+      L.target = hold(Math.round(L.pos + D.vel * 220));
       L.lastInteract = performance.now();
       L.justDragged = true;
       setTimeout(() => (L.justDragged = false), 0);
@@ -380,7 +400,7 @@ export default function ProjectStrip({
                 // Bring a keyboard-focused thumb to the centre.
                 if (!e.currentTarget.matches(":focus-visible")) return;
                 const L = live.current;
-                L.target += wrap(i - L.target, n);
+                L.target += looping ? wrap(i - L.target, n) : i - L.target;
                 L.lastInteract = performance.now();
               }}
             >

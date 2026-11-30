@@ -1,15 +1,20 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
-import { routeFromSegments, routeHref, routeTitle } from "@/lib/routes";
+import { notFound, redirect } from "next/navigation";
+import {
+  legacyRedirect,
+  routeFromSegments,
+  routeHref,
+  routeTitle,
+} from "@/lib/routes";
 import AppMount from "./AppMount";
 
 /**
  * Every URL on the site is this one page.
  *
- * Not for want of routes — the portfolios and projects are real, linkable
+ * Not for want of routes — the portfolio and its projects are real, linkable
  * addresses (see lib/routes) — but because the site is a single WebGL scene
- * that must survive moving between them. A visitor going from a portfolio to
- * a project is watching one continuous animation; a route change that swapped
+ * that must survive moving between them. A visitor going from the portfolio
+ * to a project is watching one continuous animation; a route change that swapped
  * one page component for another would tear down the canvas, the video decode
  * and the scroll position to rebuild them a frame later.
  *
@@ -24,7 +29,10 @@ interface PageProps {
 }
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-  const route = routeFromSegments((await params).path ?? []);
+  const segments = (await params).path ?? [];
+  // An old address has no metadata of its own: it redirects before it renders.
+  if (legacyRedirect(segments)) return {};
+  const route = routeFromSegments(segments);
   if (!route) return {};
   const url = routeHref(route);
   // A directly linked project is titled from its slug: the real title lives
@@ -42,9 +50,15 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 }
 
 export default async function Page({ params }: PageProps) {
-  const route = routeFromSegments((await params).path ?? []);
+  const segments = (await params).path ?? [];
+  // A link to one of the old two portfolios still works: the projects didn't
+  // move, so the slug carries straight over. A real redirect rather than a
+  // quiet rewrite, so anyone who kept the address ends up holding the new one.
+  const legacy = legacyRedirect(segments);
+  if (legacy) redirect(legacy);
+  const route = routeFromSegments(segments);
   // Not one of ours: a 404, rather than a quiet redirect home. A mistyped
-  // portfolio should say that it is mistyped.
+  // address should say that it is mistyped.
   if (!route) notFound();
-  return <AppMount portfolio={route.portfolio} slug={route.slug} />;
+  return <AppMount inPortfolio={route.portfolio} slug={route.slug} />;
 }

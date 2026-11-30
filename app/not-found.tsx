@@ -1,4 +1,4 @@
-import { LABELS, PORTFOLIO_IDS } from "@/lib/portfolioMeta";
+import { PORTFOLIO_LABEL } from "@/lib/portfolioMeta";
 import { PORTFOLIO_PATH } from "@/lib/routes";
 
 /**
@@ -23,15 +23,12 @@ export default function NotFound() {
         >
           Start over
         </a>
-        {PORTFOLIO_IDS.map((id) => (
-          <a
-            key={id}
-            href={`/${PORTFOLIO_PATH[id]}`}
-            className="inline-flex items-center rounded-full border border-white px-5 py-2 font-medium text-white transition-colors hover:bg-white hover:text-black"
-          >
-            {LABELS[id]}
-          </a>
-        ))}
+        <a
+          href={`/${PORTFOLIO_PATH}`}
+          className="inline-flex items-center rounded-full border border-white px-5 py-2 font-medium text-white transition-colors hover:bg-white hover:text-black"
+        >
+          {PORTFOLIO_LABEL}
+        </a>
       </nav>
     </main>
   );

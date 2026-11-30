@@ -12,7 +12,6 @@ import ScrollHint from "./ScrollHint";
 export interface ActiveProject {
   slug: string;
   title: string;
-  category: string;
 }
 
 interface ProjectModalProps {
@@ -31,18 +30,17 @@ interface ProjectModalProps {
   revealDelay?: number;
 }
 
-// The prev/next and back/portfolio nav is `fixed` in the top corners at z-50,
-// and this sheet scrolls underneath it — so copy has to be inset far enough
-// horizontally to never pass beneath either column. The left stack (back
-// button above the portfolio pills) is the wider of the two and sets the
-// figure. Below `md` the viewport is too narrow to clear it and still leave a
-// readable measure, so there the gutter drops back to the normal page margin
-// and HEADER_TOP does the work instead, starting the title below the nav.
+// The whole nav — back, then prev/next — is one `fixed` column at the top
+// right, at z-50, and this sheet scrolls underneath it. Copy is inset far
+// enough to never pass beneath it, measured against the pills at their widest
+// (hovered, with their labels out). The inset stays symmetrical: the left
+// edge no longer has a column to clear, but a sheet indented on one side only
+// reads as a mistake rather than as a margin.
 const GUTTER = "px-6 md:px-40";
-// At md+ the gutter above clears the nav columns, so the title can sit at the
-// nav's own inset (top-5) and align with it. Below md it can't — the left
-// stack alone is a third of a phone's width — so there the title drops below
-// the stack's full height (top-5 + back button + two pills ≈ 152px) instead.
+// At md+ the gutter above clears the nav column, so the title can sit at the
+// nav's own inset (top-5) and align with it. Below md it can't — a phone has
+// no room for both — so there the title drops below the column's full height
+// (top-5 + three buttons and their gaps ≈ 168px) instead.
 const HEADER_TOP = "pt-40 md:pt-5";
 // Beat between the teaser arriving at full screen and the sheet fading up, so
 // the two read as separate moments rather than one continuous crossfade.
