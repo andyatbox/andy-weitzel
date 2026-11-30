@@ -39,33 +39,37 @@ back is the git tag `pre-single-portfolio`**, not a flag.
   portfolio pills, and the project sheet's copy is still inset on both sides
   to clear a column, because a sheet indented on one side only reads as a
   mistake.
-- **`components/AgentIntro.tsx`** — the landing gate: one centred block,
-  left-aligned down a single edge — the AW monogram, the wordmark under it,
-  a row of location and weather data graphics (`WeatherPanel.tsx`; data from
-  `app/api/greeting`, Open-Meteo + Vercel's geo headers), and the typed
-  question. The wordmark (`NameWheel`, rolling between the name and
-  the role) carries the *copy's* size, not one of its own: it replaced the
-  typed "Hello." the script used to open with, which is why no beat sets
-  `pause` any more. The monogram and the wordmark used to sit in
-  the window's top corners in a header of their own; there is no header now,
-  and the monogram is sized against the copy (`LOGO_RATIO`) rather than
-  against a line of its own. One left edge for everything also retired the
-  centre-until-it-wraps measurement the copy used to do against a zero-width
-  caret marker. One way in: **My Portfolio**, a white slab with the label
-  knocked out of it by `mix-blend-mode: screen` — under screen white stays
-  white and black resolves to the backdrop, so the words show the reel
-  running behind the gate. On hover it empties into the outlined pill the two
-  portfolio buttons used to be, so the two states are one button rather than
-  two designs. That blend only reaches the canvas while nothing between them
-  isolates it, which is why neither the scrim nor the copy column carries a
-  z-index any more (see the gotchas). Under it, Reel, Resumé and Contact —
-  the same row, in the same order, as the menu's on a portfolio page. All of it rides
-  one shrink-to-fit (`capFit`) measured against the room the gate has, so
-  nothing ever scrolls — measured in a layout effect, so the climb finishes
-  inside the frame instead of being painted step by step. Nothing shows until
-  the block is whole: the fade waits on the weather lookup as well as the
-  fonts, because the column is centred and a row arriving under the lockup
-  pushes the monogram up the screen. It sits over
+- **`components/AgentIntro.tsx`** — the landing gate: one block, left-aligned
+  down a single edge — the AW monogram, the wordmark under it, a row of
+  location and weather data graphics (`WeatherPanel.tsx`; data from
+  `app/api/greeting`, Open-Meteo + Vercel's geo headers), and then one row of
+  buttons: **My Portfolio** with Reel, Resumé and Contact beside it, centred
+  on it. The block sits **left** on anything 768px or wider, with a gutter
+  that grows with the window (`leftGutter`, 56–168px); below that there is no
+  room to give away, so it keeps the page's padding and its full width. It
+  used to be centred, which put its one left edge somewhere arbitrary while
+  the reel ran past it on both sides.
+  The gate used to *type* at the visitor — a greeting, a sentence about each
+  portfolio, and last just "Where to begin?" — with the answer rows waiting
+  for the question to finish. With one way in, the question was asking
+  something its own answer had already settled, so the copy, the typing loop,
+  the per-beat rests and the two-row split all went. What is left fades in
+  together once the fonts and the weather lookup have both settled
+  (`revealed`), because the column is centred vertically and a row arriving
+  late pushes the monogram up the screen.
+  My Portfolio is a white slab with the label knocked out of it by
+  `mix-blend-mode: screen` — under screen white stays white and black
+  resolves to the backdrop, so the words show the reel running behind the
+  gate. On hover it empties into the outlined pill the two portfolio buttons
+  used to be, **and warps the reel behind it** (see IntroCube). That blend
+  only reaches the canvas while nothing between them isolates it, which is
+  why neither the scrim nor the copy column carries a z-index any more (see
+  the gotchas). The wordmark (`NameWheel`, rolling between the name and the
+  role) carries the copy's size, and the monogram is sized against it
+  (`LOGO_RATIO`). All of it rides one shrink-to-fit (`capFit`) measured
+  against the room the gate has, so nothing ever scrolls — measured in a
+  layout effect, so the climb finishes inside the frame instead of being
+  painted step by step. It sits over
   **`IntroCube.tsx`** — the sizzle reel (HLS via
   `lib/hlsVideo.ts`) flat and full-bleed behind the copy, cropped exactly as
   CSS `cover` would: a full-screen quad with the crop done in texture
@@ -77,6 +81,15 @@ back is the git tag `pre-single-portfolio`**, not a flag.
   with a fragment shader already, so it is done by sampling instead — the
   swirl inverted (rotate the *sample* back and the picture turns forward) and
   the channels taken from either side of the cursor's radial.
+  Hovering **My Portfolio** turns that up into the psychedelic warp the
+  portfolio plays behind its own panels: the swirl opens from a patch under
+  the cursor to the whole screen, the split widens, and a travelling ripple
+  rolls through it (`WARP_*`, eased by `WARP_EASE`). Deliberately not
+  `PsychedelicFX` — that samples a finished canvas into a second WebGL
+  context, which here would mean reading the reel back every frame to redraw
+  it. Every warp multiplier is 1 at rest, so the resting picture is exactly
+  what it was. The shader's constants are interpolated into the GLSL template
+  literal, so they are `${X.toFixed(3)}` in the source, not bare names.
   The reel used to be wrapped stereographically and shown through a lens bent
   away from that wrap (`DOME_BEND`, `DOME_FRAME`), which curved it like a
   planetarium dome and let the pointer turn the view inside it. Straight

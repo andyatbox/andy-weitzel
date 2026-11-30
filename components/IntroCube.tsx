@@ -132,10 +132,33 @@ function useReelTexture(enabled: boolean) {
  * quad and a fragment shader already, so it is done by sampling — the swirl
  * inverted (rotate the *sample* back, and the picture turns forward) and the
  * channels taken from either side of the cursor's radial.
+ *
+ * Hovering the way in turns that effect up into the **psychedelic warp** the
+ * portfolio plays behind its own panels: the swirl opens out from a patch
+ * under the cursor to the whole screen, the colour split widens, and a
+ * travelling domain warp rolls through it. Not `PsychedelicFX` — that samples
+ * a finished canvas into a second WebGL context, which here would mean
+ * reading back the reel every frame to redraw it. Same gesture, same
+ * vocabulary, done in the shader that is already drawing the picture.
  */
 // The picture, dimmed: the sky is a bed for the copy over it, so it reads
 // below the type rather than competing with it.
 const REEL_DIM = 0.55;
+// The warp, at full strength. The radius is a multiple of the resting one —
+// the patch under the cursor opens out until it covers the screen — and the
+// twist and split are multiples of the teasers' own, so the effect is the
+// same one turned up rather than a different one.
+const WARP_RADIUS = 6;
+const WARP_TWIST = 2.6;
+const WARP_CHROMA = 5;
+// Travelling ripple: how far it pushes the sample, in the same units as the
+// swirl, and how fast it rolls.
+const WARP_RIPPLE = 0.09;
+const WARP_RIPPLE_FREQ = 5.5;
+const WARP_RIPPLE_SPEED = 1.1;
+// How quickly it ramps in and out. Slower than the pointer's own ease: this
+// is a mood, not a response.
+const WARP_EASE = 0.055;
 
 const REEL_VERT = `
 varying vec2 vNdc;
@@ -166,6 +189,10 @@ uniform float u_strength;
 uniform float u_radius;
 uniform float u_twist;
 uniform float u_chroma;
+// The warp, 0 at rest and 1 with the way in under the cursor, and a clock
+// for the ripple to roll along.
+uniform float u_warp;
+uniform float u_time;
 varying vec2 vNdc;
 
 vec2 toUv(vec2 ndc) {
@@ -178,21 +205,36 @@ void main() {
   vec2 m = u_mouse * a;
   vec2 d = p - m;
   float dist = length(d);
+  // The warp opens the radius out and leans on the twist and the split; at
+  // rest every one of these multipliers is 1 and the line is the teasers'.
+  float radius = u_radius * mix(1.0, ${WARP_RADIUS.toFixed(3)}, u_warp);
+  float twist = u_twist * mix(1.0, ${WARP_TWIST.toFixed(3)}, u_warp);
+  float chroma = u_chroma * mix(1.0, ${WARP_CHROMA.toFixed(3)}, u_warp);
   // Full strength directly under the cursor, smoothstepped to nothing at the
   // radius — the same falloff the teasers use.
-  float f = max(0.0, 1.0 - dist / u_radius);
-  f = f * f * (3.0 - 2.0 * f) * u_strength;
+  float f = max(0.0, 1.0 - dist / radius);
+  f = f * f * (3.0 - 2.0 * f) * max(u_strength, u_warp);
 
   vec2 sample_ = p;
   vec2 radial = vec2(0.0);
   if (f > 0.0) {
     // Rotate the sample point backwards about the cursor: the picture then
     // turns forwards, which is what displacing the geometry does directly.
-    float ang = -u_twist * f;
+    float ang = -twist * f;
     float cs = cos(ang);
     float sn = sin(ang);
     sample_ = m + vec2(d.x * cs - d.y * sn, d.x * sn + d.y * cs);
-    if (dist > 0.0001) radial = (d / dist) * (u_chroma * f);
+    if (dist > 0.0001) radial = (d / dist) * (chroma * f);
+  }
+  // A ripple travelling across the picture, on top of the swirl. Two sines
+  // at right angles, each driven by the other axis, which folds the straight
+  // edges in the footage without tearing them.
+  if (u_warp > 0.0) {
+    float t = u_time * ${WARP_RIPPLE_SPEED.toFixed(3)};
+    sample_ += vec2(
+      sin(sample_.y * ${WARP_RIPPLE_FREQ.toFixed(3)} + t),
+      cos(sample_.x * ${WARP_RIPPLE_FREQ.toFixed(3)} + t * 1.3)
+    ) * (${WARP_RIPPLE.toFixed(3)} * u_warp);
   }
 
   // Red drawn from inside the radial and blue from outside, so red reads as
@@ -207,11 +249,19 @@ void main() {
 }
 `;
 
-function Reel({ texture }: { texture: THREE.VideoTexture | null }) {
+function Reel({
+  texture,
+  warp,
+}: {
+  texture: THREE.VideoTexture | null;
+  /** The way in is under the cursor: turn the effect up. */
+  warp: boolean;
+}) {
   const { size, gl } = useThree();
   const isTouch = useMemo(detectTouch, []);
   // Cursor in -1..1 with y up, and whether it is over the window at all.
   const pointer = useRef({ x: 0, y: 0, active: false, strength: 0 });
+  const warped = useRef(0);
 
   const { geometry, material, uniforms } = useMemo(() => {
     const geometry = new THREE.PlaneGeometry(2, 2);
@@ -225,6 +275,8 @@ function Reel({ texture }: { texture: THREE.VideoTexture | null }) {
       u_radius: { value: 1 },
       u_twist: { value: MOUSE_TWIST },
       u_chroma: { value: 0 },
+      u_warp: { value: 0 },
+      u_time: { value: 0 },
     };
     const material = new THREE.ShaderMaterial({
       vertexShader: REEL_VERT,
@@ -242,7 +294,7 @@ function Reel({ texture }: { texture: THREE.VideoTexture | null }) {
       geometry.dispose();
       material.dispose();
     },
-    [geometry, material]
+    [geometry, material],
   );
 
   // Desktop only, like the teasers' own effect. Listened for on the window
@@ -268,7 +320,7 @@ function Reel({ texture }: { texture: THREE.VideoTexture | null }) {
     };
   }, [isTouch, gl]);
 
-  useFrame(() => {
+  useFrame((state) => {
     const video = texture?.image as HTMLVideoElement | undefined;
     const vw = video?.videoWidth || 16;
     const vh = video?.videoHeight || 9;
@@ -290,11 +342,21 @@ function Reel({ texture }: { texture: THREE.VideoTexture | null }) {
     uniforms.u_strength.value = pointer.current.strength;
     uniforms.u_mouse.value.set(pointer.current.x, pointer.current.y);
 
+    warped.current += ((warp ? 1 : 0) - warped.current) * WARP_EASE;
+    if (warped.current < 0.0005) warped.current = 0;
+    uniforms.u_warp.value = warped.current;
+    uniforms.u_time.value = state.clock.elapsedTime;
+
     if (uniforms.u_map.value !== texture) uniforms.u_map.value = texture;
   });
 
   return (
-    <mesh geometry={geometry} material={material} renderOrder={-1} frustumCulled={false} />
+    <mesh
+      geometry={geometry}
+      material={material}
+      renderOrder={-1}
+      frustumCulled={false}
+    />
   );
 }
 
@@ -308,9 +370,14 @@ function Reel({ texture }: { texture: THREE.VideoTexture | null }) {
  * are gone. The cursor's job now is the swirl and colour split the gallery
  * teasers answer it with, which is the one gesture the whole site shares.
  */
-function IntroCube({ visible }: {
+function IntroCube({
+  visible,
+  warp = false,
+}: {
   /** False once the intro is dismissed; tears the stream down. */
   visible: boolean;
+  /** The way in is under the cursor: the reel warps behind it. */
+  warp?: boolean;
 }) {
   const texture = useReelTexture(visible);
 
@@ -337,7 +404,7 @@ function IntroCube({ visible }: {
         style={{ position: "absolute", inset: 0 }}
       >
         <color attach="background" args={["#000000"]} />
-        <Reel texture={texture} />
+        <Reel texture={texture} warp={warp} />
       </Canvas>
     </div>
   );

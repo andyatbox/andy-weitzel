@@ -9,47 +9,12 @@ import WeatherPanel from "./WeatherPanel";
 import MagneticPill from "./MagneticPill";
 import type { Greeting } from "@/app/api/greeting/route";
 
-/**
- * A sentence, as pieces rather than a string, so a phrase inside it can be
- * underlined and clickable — a way into the work from the question itself.
- * Nothing in the script uses it at the moment; the machinery stays for one
- * that wants to.
- */
-interface Beat {
-  parts: { text: string; link?: boolean }[];
-  /** Rest after this beat before the next starts. Everything else runs on. */
-  pause?: boolean;
-}
-
-/**
- * The script. The weather and place used to be a sentence here; they're drawn
- * as a row of data graphics above it now (WeatherPanel), so the copy itself
- * is the same for everyone.
- */
-function buildBeats(): Beat[] {
-  return [
-    // The only beat. The greeting that used to open the script is gone: the
-    // lockup above does the introducing, so the agent only asks — and asks
-    // it in four words, since the row under it now says what is being
-    // chosen between. The rest between the two breaths went with the
-    // greeting, which is why nothing sets `pause` any more — the machinery
-    // stays for a script that wants one.
-    { parts: [{ text: "Where to begin?" }] },
-  ];
-}
-
-// Typing. Driven from elapsed time in a rAF loop rather than a per-character
-// interval, which can't be trusted below ~16ms.
-const CHARS_PER_SEC = 60;
-const BEAT_PAUSE = 1150; // ms of silence after the greeting (see Beat.pause)
-// When there's weather to show, the panel starts arriving first and the
-// typing follows partway through its entrance.
-const PANEL_LEAD_MS = 700;
-// Whether characters were still appearing — and how far before a sentence
-// ended the scene began settling — used to be tracked here and handed to the
-// backdrop, which swayed while the agent typed. The reel is flat and steered
-// by the cursor now, so nothing listens, and the per-character state that
-// drove it is gone with it.
+// The gate used to type a question at the visitor — "Where to begin?", and
+// before that a greeting and a sentence about each portfolio — one character
+// at a time, with the answer rows waiting for it to finish. There is one way
+// in now and the row says what it is, so the question was asking something
+// its own answer had already settled. The typing, the per-beat rests and the
+// settling the backdrop did against them all went with it.
 
 // Floor on the shrink-to-fit below. The gate does not scroll, so this is the
 // point past which it would rather clip than go on shrinking — low enough
@@ -126,7 +91,10 @@ export default function AgentIntro({
   }, []);
 
   const [greeting, setGreeting] = useState<Greeting | null>(null);
-  const [typed, setTyped] = useState(0);
+  // The way in under the cursor: the reel behind the gate warps, the way the
+  // gallery does behind the rail's own panels. Hover only — a phone has none,
+  // and there is nothing to hold here the way the menu logo can be held.
+  const [warp, setWarp] = useState(false);
 
   // Hold the whole sequence until the lookup answers (or fails), so the
   // panel and the copy arrive together rather than the panel landing late
@@ -163,86 +131,9 @@ export default function AgentIntro({
     transition: `opacity 0.6s ease ${delay}ms, transform 0.6s ease ${delay}ms`,
   });
 
-  const beats = greeting ? buildBeats() : null;
-  // Anything to draw above the copy. Without it the copy is alone and keeps
-  // its centre-until-it-wraps behaviour; with it, it sits left under the
-  // panel from the first character.
+  // Anything to draw above the way in. Only the weather panel now, which is
+  // why this is the one thing still held for the lookup.
   const hasPanel = !!(greeting && (greeting.place || greeting.weather));
-
-  // Flatten the beats to one run of segments carrying their absolute offset in
-  // the script, so typing stays a single counter while the markup stays rich.
-  const segments: {
-    text: string;
-    link?: boolean;
-    start: number;
-    beat: number;
-  }[] = [];
-  let script = "";
-  const stops = useRef<number[]>([]);
-  // The subset of `stops` that rest before typing on.
-  const pauses = useRef<number[]>([]);
-  if (beats) {
-    const ends: number[] = [];
-    const rests: number[] = [];
-    beats.forEach((b, bi) => {
-      if (bi > 0) {
-        // The join has to be a segment of its own, not just appended to the
-        // script — anything not in a segment never gets rendered, and the
-        // sentences ran together.
-        segments.push({ text: " ", start: script.length, beat: bi });
-        script += " ";
-      }
-      for (const part of b.parts) {
-        segments.push({ ...part, start: script.length, beat: bi });
-        script += part.text;
-      }
-      ends.push(script.length);
-      if (b.pause) rests.push(script.length);
-    });
-    stops.current = ends;
-    pauses.current = rests;
-  }
-
-  useEffect(() => {
-    if (!script) return;
-    if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
-      setTyped(script.length);
-      return;
-    }
-    let raf = 0;
-    let t0 = 0;
-    let held = 0; // accumulated pause time, so pauses don't shorten the script
-    let lastStop = -1;
-    const startAfter = hasPanel ? PANEL_LEAD_MS : 0;
-    const tick = (now: number) => {
-      if (!t0) t0 = now + startAfter;
-      const ms = now - t0 - held;
-      let n = ms <= 0 ? 0 : Math.floor((ms / 1000) * CHARS_PER_SEC);
-      // Rest at the end of the greeting before starting the next sentence.
-      for (const s of pauses.current) {
-        if (n >= s && s > lastStop) {
-          const over = ((ms / 1000) * CHARS_PER_SEC - s) / CHARS_PER_SEC;
-          if (over * 1000 < BEAT_PAUSE) {
-            n = s;
-          } else {
-            lastStop = s;
-            held += BEAT_PAUSE;
-            // `n` above was computed before this rest was discounted, so it
-            // counts the entire pause as typing time — a whole sentence
-            // appeared for one frame and then vanished again. Recompute.
-            const after = now - t0 - held;
-            n = after <= 0 ? 0 : Math.floor((after / 1000) * CHARS_PER_SEC);
-          }
-          break;
-        }
-      }
-      n = Math.min(n, script.length);
-      setTyped(n);
-      if (n < script.length) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [script, hasPanel]);
 
   // The block that has to fit: the monogram, the panel, the copy and the two
   // answer rows. The copy used to centre itself while it was still one line
@@ -253,12 +144,11 @@ export default function AgentIntro({
   const mainRef = useRef<HTMLElement>(null);
   const colRef = useRef<HTMLDivElement>(null);
 
-  // Both rows wait for the question to finish typing, then ease in under it.
-  // They answer it, so arriving with the first character had them offering an
-  // answer to something half-asked; the run is short enough that waiting
-  // costs little. Their space is reserved from the first frame either way —
-  // they fade rather than appear, so nothing below them moves.
-  const showLinks = !!script && typed >= script.length;
+  // The row rode in behind the question it answered; with no question it
+  // arrives with everything else, once the fonts and the weather lookup have
+  // both settled. Its space is reserved from the first frame either way — it
+  // fades rather than appears, so nothing around it moves.
+  const showLinks = revealed;
 
   const rowIn = (shown: boolean): React.CSSProperties => ({
     opacity: shown ? 1 : 0,
@@ -268,6 +158,17 @@ export default function AgentIntro({
   });
 
   const isPhone = width < 640;
+  // The block sits left on anything with room for it, rather than floating in
+  // the middle of the window: everything in it is left-aligned down one edge
+  // already, and centring the column put that edge somewhere arbitrary while
+  // the reel ran past it on both sides. The gutter grows with the window so
+  // the margin reads as a margin rather than as a fixed indent — and below
+  // `md` there is no room to give away, so the block keeps the page's own
+  // padding and its full width.
+  const leftAligned = width >= 768;
+  const leftGutter = leftAligned
+    ? Math.round(Math.min(168, Math.max(56, width * 0.075)))
+    : undefined;
   // Width-driven ideal size. Height is handled separately, by measurement.
   // Sized up once the script lost its two portfolio sentences: there's room
   // now, and the shrink-to-fit below still guards short windows.
@@ -284,7 +185,7 @@ export default function AgentIntro({
   const [capFit, setCapFit] = useState(1);
   // A new box or new copy starts from the ideal size again, so a resize that
   // opens up room jumps straight back to it instead of climbing in steps.
-  useLayoutEffect(() => setCapFit(1), [script, width, height]);
+  useLayoutEffect(() => setCapFit(1), [width, height, hasPanel, leftGutter]);
   // Before paint, not after: each pass of the loop below re-renders and
   // re-measures synchronously, so the whole climb happens inside one frame
   // and the block is already at its final size the first time it is drawn.
@@ -320,14 +221,13 @@ export default function AgentIntro({
           ? Math.min(1, capFit * 1.08)
           : capFit;
     if (Math.abs(next - capFit) > 0.004) setCapFit(next);
-  }, [script, width, height, capFit, hasPanel, typed]);
+  }, [width, height, capFit, hasPanel, revealed, leftGutter]);
 
   const capSize = `calc(${capBase} * ${capFit.toFixed(3)})`;
   const panelSize = `calc(${isPhone ? "clamp(20px, 5.6vw, 24px)" : "clamp(22px, 2.3vw, 36px)"} * ${capFit.toFixed(3)})`;
   // The answer rows are part of the measured block now, so they take the same
   // factor as the copy: the whole gate shrinks as one thing and there is never
   // a size where the type fits but the buttons don't.
-  const pillSize = `calc(${isPhone ? "clamp(15px, 4.4vw, 18px)" : "clamp(17px, 1.6vw, 22px)"} * ${capFit.toFixed(3)})`;
   // The way in is the loudest thing on the gate after the wordmark, so it is
   // sized well past the quiet row rather than a notch above it — and the
   // padding is pulled in, since at this size the type can carry the button
@@ -338,7 +238,6 @@ export default function AgentIntro({
   // Spacing inside the block is set against the headline rather than in fixed
   // px, so the parts keep their relationship to each other as it scales.
   const gapRows = `calc(${capSize} * 0.62)`;
-  const gapQuiet = `calc(${capSize} * 0.3)`;
 
   return (
     <div
@@ -353,7 +252,7 @@ export default function AgentIntro({
     >
       {/* The reel owns the whole viewport behind the copy, wrapped round a
           curved half-dome the pointer turns. */}
-      <IntroCube visible={!hiding} />
+      <IntroCube visible={!hiding} warp={warp && !hiding} />
 
       {/* A quiet bed for the copy. The reel is bright and busy — white type
           straight over it loses whole phrases whenever a pale frame comes up.
@@ -378,9 +277,15 @@ export default function AgentIntro({
         {/* Captions ride over the cube. */}
         <main
           ref={mainRef}
-          className="relative flex min-h-0 flex-1 items-center justify-center px-6 py-6 sm:px-10 sm:py-8"
+          className={`relative flex min-h-0 flex-1 items-center px-6 py-6 sm:px-10 sm:py-8 ${
+            leftAligned ? "justify-start" : "justify-center"
+          }`}
+          style={leftGutter ? { paddingLeft: leftGutter } : undefined}
         >
-          <div ref={colRef} className="mx-auto w-full max-w-3xl">
+          <div
+            ref={colRef}
+            className={`w-full max-w-3xl ${leftAligned ? "" : "mx-auto"}`}
+          >
             {/* The monogram opens the block, squared up to the same left edge
                 as everything under it, with the wordmark stacked under it:
                 the two are one lockup, and the weather and the copy follow
@@ -399,7 +304,11 @@ export default function AgentIntro({
                 with the weather row between it and the question. */}
             <NameWheel
               className="font-medium tracking-tighter"
-              style={{ fontSize: capSize, marginBottom: gapRows, ...arrive(140) }}
+              style={{
+                fontSize: capSize,
+                marginBottom: gapRows,
+                ...arrive(140),
+              }}
             />
             {greeting && hasPanel && (
               <div style={{ marginBottom: gapRows }}>
@@ -411,114 +320,73 @@ export default function AgentIntro({
                 />
               </div>
             )}
-            <p
-              className="relative text-left font-medium leading-[1.12]"
-              style={{ fontSize: capSize }}
-            >
-              {/* The finished sentence for assistive tech, so a half-typed
-                  paragraph never reaches a screen reader. */}
-              <span className="sr-only">{script}</span>
-              <span aria-hidden>
-                {segments.map((seg, i) => {
-                  const shown = Math.max(0, Math.min(typed - seg.start, seg.text.length));
-                  const vis = seg.text.slice(0, shown);
-                  const rest = seg.text.slice(shown);
-                  return (
-                    <span key={i}>
-                      {seg.link ? (
-                        <span
-                          role="button"
-                          tabIndex={vis ? 0 : -1}
-                          onClick={() => vis && onChoose()}
-                          onKeyDown={(e) => {
-                            if (vis && (e.key === "Enter" || e.key === " ")) onChoose();
-                          }}
-                          className="cursor-pointer underline decoration-2 underline-offset-4 transition-opacity hover:opacity-60"
-                        >
-                          {vis}
-                        </span>
-                      ) : (
-                        vis
-                      )}
-                      {/* Transparent tail: holds the paragraph at its finished
-                          size and final wrapping from the first frame, so the
-                          composition never reflows as sentences accumulate. */}
-                      <span className="opacity-0">{rest}</span>
-                    </span>
-                  );
-                })}
-              </span>
-            </p>
+            {/* One row: the way in, then the three quiet links beside it,
+                centred on it. They were a second row under the first, which
+                was right while a typed question sat above them and the two
+                answered it in turn; with the question gone the gate is a
+                lockup and a line of buttons, and splitting that line in two
+                left the block bottom-heavy.
 
-            {/* The answer sits with the question. These two rows used to be a
-                footer pinned to the bottom edge, which left the gate reading
-                as two separate things on a tall window and made the fit a
-                negotiation between them; in the measured block they ride the
-                same shrink and the group centres as one. */}
-            {/* One way in. There were two pills here under a "Portfolios:"
-                label, which asked a visitor to sort the work into categories
-                before they had seen any of it; the tag filter asks the same
-                question better, and only once there is something to look
-                at. */}
+                There were two pills here under a "Portfolios:" label, which
+                asked a visitor to sort the work into categories before they
+                had seen any of it; the tag filter asks the same question
+                better, and only once there is something to look at. */}
             <div
               className="flex flex-wrap items-center justify-start gap-3"
               style={{ ...rowIn(showLinks), marginTop: gapRows }}
             >
-              <MagneticPill
-                active={showLinks}
-                onClick={onChoose}
-                className={PILL_SOLID}
-                style={{
-                  fontSize: heroPillSize,
-                  padding: "0.36em 0.92em",
-                  mixBlendMode: "screen",
-                }}
+              {/* The hover lives on a wrapper rather than on the pill: the
+                  pill leans toward the cursor, so it is moving while the
+                  cursor is near it, and a listener on the thing that moves
+                  can lose its own pointer. */}
+              <span
+                className="inline-flex"
+                onMouseEnter={() => setWarp(true)}
+                onMouseLeave={() => setWarp(false)}
               >
-                My Portfolio
-              </MagneticPill>
-            </div>
-            {/* Left-aligned like the row above it. A hairline used to run out
-                to the right of these, bracketing the block; with one solid
-                button over them the row has enough to hold it down. */}
-            <div
-              className="flex items-center"
-              style={{ ...rowIn(showLinks), marginTop: gapQuiet }}
-            >
-              <span className="flex flex-wrap items-center gap-2">
-                {/* The reel leads — the same row, in the same order, as the
-                    one in the menu on a portfolio page. The divider that used
-                    to separate it from the two panels is gone from both. */}
-                <button
-                  type="button"
-                  onClick={onOpenReel}
-                  className={PILL_QUIET}
-                  style={{ fontSize: quietSize, padding: "0.5em 1.25em" }}
+                <MagneticPill
+                  active={showLinks}
+                  onClick={onChoose}
+                  className={PILL_SOLID}
+                  style={{
+                    fontSize: heroPillSize,
+                    padding: "0.36em 0.92em",
+                    mixBlendMode: "screen",
+                  }}
                 >
-                  Reel
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenInfo("resume")}
-                  className={PILL_QUIET}
-                  style={{ fontSize: quietSize, padding: "0.5em 1.25em" }}
-                >
-                  Resumé
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onOpenInfo("contact")}
-                  className={PILL_QUIET}
-                  style={{ fontSize: quietSize, padding: "0.5em 1.25em" }}
-                >
-                  Contact
-                </button>
+                  My Portfolio
+                </MagneticPill>
               </span>
+              {/* The reel leads — the same row, in the same order, as the one
+                  in the menu on a portfolio page. */}
+              <button
+                type="button"
+                onClick={onOpenReel}
+                className={PILL_QUIET}
+                style={{ fontSize: quietSize, padding: "0.5em 1.25em" }}
+              >
+                Reel
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenInfo("resume")}
+                className={PILL_QUIET}
+                style={{ fontSize: quietSize, padding: "0.5em 1.25em" }}
+              >
+                Resumé
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenInfo("contact")}
+                className={PILL_QUIET}
+                style={{ fontSize: quietSize, padding: "0.5em 1.25em" }}
+              >
+                Contact
+              </button>
             </div>
-
           </div>
         </main>
       </div>
-
     </div>
   );
 }
