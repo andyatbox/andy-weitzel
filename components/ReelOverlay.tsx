@@ -95,7 +95,10 @@ export default function ReelOverlay({
     // Below the custom cursor (z-index 200) and above everything else,
     // including the splash gate at z-80 and the info panels at z-90.
     <div
-      className="fixed inset-x-0 top-0 z-[95] bg-black"
+      // White, like the rest of the site's own surfaces now: the reel is
+      // 16:9 and the window rarely is, so this colour is the letterbox the
+      // film sits in, and a black one read as the page having gone out.
+      className="fixed inset-x-0 top-0 z-[95] bg-white"
       style={{ height }}
       role="dialog"
       aria-modal="true"
@@ -121,17 +124,19 @@ export default function ReelOverlay({
         preload="auto"
       />
       {failed && (
-        <p className="absolute inset-0 z-10 flex items-center justify-center p-8 text-center text-sm text-white/70">
+        <p className="absolute inset-0 z-10 flex items-center justify-center p-8 text-center text-sm text-black/70">
           The reel could not be loaded.
         </p>
       )}
-      {/* A real border, not a ring: the stroke has to read against whatever
-          frame of the reel is behind it, and the picture runs edge to edge. */}
+      {/* A filled disc rather than an outline: it sits over the letterbox on
+          one side and over the picture on the other, and an outlined mark
+          disappeared into whichever frame of the reel was behind it. Solid
+          black with the cross knocked out in white reads against both. */}
       <button
         type="button"
         onClick={onClose}
         aria-label="Close reel"
-        className="absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full border border-white text-white transition-colors hover:bg-white hover:text-black"
+        className="absolute right-4 top-4 z-10 flex h-10 w-10 items-center justify-center rounded-full bg-black text-white transition-opacity hover:opacity-70"
       >
         <svg
           width="20"

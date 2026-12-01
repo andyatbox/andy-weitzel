@@ -571,7 +571,23 @@ export default function Menu({
   // screen against the whole. "works" rather than "projects" because the
   // word has to earn its place on a phone, and the eye already says that
   // this is what you are looking at.
+  //
+  // A phone held upright gets "15/27" where there is room for "15 of 27".
+  // The long form plus a circular reset will not share a line at that width
+  // however much else is dropped, so the reset falls under the button and
+  // the rail grows a row; the slash buys back exactly the width that costs.
+  // Only the filtered form shortens — "27 works" already fits, and the word
+  // is what tells you the bare number is a count of work rather than of
+  // tags. Spoken aloud it stays long either way: a slash is a saving in
+  // pixels, and a screen reader is not short of those.
+  const compactCount = !isLandscape && !isMedium;
   const filterStatus =
+    filterCount > 0
+      ? compactCount
+        ? `${items.length}/${totalCount}`
+        : `${items.length} of ${totalCount}`
+      : `${totalCount} works`;
+  const filterSpoken =
     filterCount > 0 ? `${items.length} of ${totalCount}` : `${totalCount} works`;
 
   // The room the brand block has, computed from the window rather than
@@ -646,6 +662,13 @@ export default function Menu({
     };
   }, [brandRoom, filterStatus, filterBtnSize, intro, isLandscape, filterCount]);
 
+  // The Filters pill's own left padding, which is where its icon — or its
+  // label, when the icon is dropped — begins. The logo and the wordmark are
+  // indented by it so the brand block reads down one line rather than two:
+  // a mark flush to the rail's edge with a pill's content stepped in under
+  // it looked like the pill was wrong rather than the mark.
+  const filterPadX = Math.round(filterBtnSize * 0.95);
+
   const filterButton = (
     <button
       ref={filterBtnRef}
@@ -653,8 +676,8 @@ export default function Menu({
       onClick={onOpenFilters}
       aria-label={
         filterCount > 0
-          ? `Filters — showing ${filterStatus} works`
-          : `Filters — showing all ${filterStatus}`
+          ? `Filters — showing ${filterSpoken} works`
+          : `Filters — showing all ${filterSpoken}`
       }
       className={`inline-flex items-center rounded-full border font-medium transition-colors ${
         filterCount > 0
@@ -664,7 +687,7 @@ export default function Menu({
       style={{
         fontSize: filterBtnSize,
         gap: Math.round(filterBtnSize * 0.45),
-        padding: `${Math.round(filterBtnSize * 0.42)}px ${Math.round(filterBtnSize * 0.95)}px`,
+        padding: `${Math.round(filterBtnSize * 0.42)}px ${filterPadX}px`,
       }}
     >
       {/* Four cells in a cell's own proportion, not squares, so it reads as
@@ -774,7 +797,7 @@ export default function Menu({
         size={linkPillSize}
         pad={linkPillPad}
       >
-        Resumé
+        Resume
       </Pill>
       <Pill
         onClick={() => onOpenInfo("contact")}
@@ -792,7 +815,7 @@ export default function Menu({
   // nothing inside is ever center-aligned. Landscape docks it at top-left.
   const brand = (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-2.5">
+      <div className="flex flex-col gap-2.5" style={{ paddingLeft: filterPadX }}>
         <div style={introAnim(0)}>
           <LogoButton
             width={logoWidth}
@@ -830,7 +853,7 @@ export default function Menu({
         ref={(el) => void (rowRefs.current[node.key] = el)}
         type="button"
         onClick={() => onSelectItem(node.item)}
-        className="absolute flex items-baseline gap-2.5 whitespace-normal text-left font-medium"
+        className="absolute flex items-baseline gap-1.5 whitespace-normal text-left font-medium"
         style={{
           top: listTop,
           // Rows span the column width and wrap within it (portrait); text stays
@@ -844,7 +867,10 @@ export default function Menu({
       >
         <span
           className="font-index shrink-0 tabular-nums text-white/50"
-          style={{ width: fontSize * 1.4, fontSize: fontSize * 0.62 }}
+          // Wide enough for two digits at this size and no wider. It was
+          // 1.4em, which left most of a figure's width of air after the
+          // number before the title's own padding even started.
+          style={{ width: fontSize * 0.95, fontSize: fontSize * 0.62 }}
         >
           {String(node.item + 1).padStart(2, "0")}
         </span>
@@ -1014,8 +1040,12 @@ export default function Menu({
           // pills' size; portrait has two fifths of a phone and a dozen-odd
           // labels to fit in it, so the tags take the quiet row's size
           // instead. At the portfolio pills' size they ran off the bottom,
-          // taking Reset and the close X with them.
-          pillSize={isLandscape ? workPillSize : linkPillSize + 2}
+          // taking Reset and the close X with them. Exactly the quiet row's
+          // size, not a notch above it: these are a list to scan, not a row
+          // of controls to aim at, and the padding is derived from the type
+          // so every pill narrows with it — which is what gets a dozen of
+          // them onto a phone without scrolling.
+          pillSize={isLandscape ? workPillSize : linkPillSize}
           padLeft={isLandscape ? railPad : viewport.width < 450 ? 18 : 20}
           closeSize={chevSize}
         />

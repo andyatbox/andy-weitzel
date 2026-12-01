@@ -13,6 +13,11 @@ import type { Weather, WeatherIcon } from "@/app/api/greeting/route";
  * icons draw themselves on, the gauges sweep to their values and the numbers
  * count up. The motion lives in globals.css (`.wx-*`) and stands down under
  * reduced motion.
+ *
+ * Dark type, because the only place it is used is the landing gate and the
+ * gate is a white plate now. It was white type over a filmed backdrop; the
+ * tints came straight across with it, so `black/55` here is the `white/55`
+ * it was and the hierarchy is unchanged.
  */
 
 // Delay between consecutive cells arriving, and how long a cell takes.
@@ -204,7 +209,7 @@ function RangeBar({ low, high, now, shown, delay }: { low: number; high: number;
   return (
     <span className="relative block h-full w-full min-w-[64px]">
       <span
-        className="absolute inset-x-0 top-1/2 h-px origin-left bg-white/45"
+        className="absolute inset-x-0 top-1/2 h-px origin-left bg-black/45"
         style={{
           transform: `translateY(-50%) scaleX(${shown ? 1 : 0})`,
           transition: `transform 0.9s ${ease} ${delay}ms`,
@@ -213,12 +218,12 @@ function RangeBar({ low, high, now, shown, delay }: { low: number; high: number;
       {[0, 100].map((x) => (
         <span
           key={x}
-          className="absolute top-1/2 h-[9px] w-px -translate-x-1/2 -translate-y-1/2 bg-white/70"
+          className="absolute top-1/2 h-[9px] w-px -translate-x-1/2 -translate-y-1/2 bg-black/70"
           style={{ left: `${x}%`, opacity: shown ? 1 : 0, transition: `opacity 0.4s ease ${delay + (x ? 700 : 0)}ms` }}
         />
       ))}
       <span
-        className="absolute top-1/2 size-[9px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-white"
+        className="absolute top-1/2 size-[9px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-black"
         style={{
           left: `${shown ? at : 0}%`,
           opacity: shown ? 1 : 0,
@@ -300,7 +305,11 @@ function Cell({
   const d = i * STEP_MS;
   return (
     <div
-      className={`flex min-w-0 flex-col gap-[0.32em] ${className}`}
+      // Centred on a phone, where the row is three columns of two or three
+      // rows and each cell is read on its own; left-aligned from md, where
+      // they are one row and the rules between them are what the eye runs
+      // along.
+      className={`flex min-w-0 flex-col gap-[0.32em] max-md:items-center max-md:text-center md:flex-1 ${className}`}
       style={{
         opacity: shown ? 1 : 0,
         transform: shown ? "none" : "translateY(12px)",
@@ -314,11 +323,17 @@ function Cell({
   );
 }
 
-const LABEL = "whitespace-nowrap text-[11px] uppercase leading-none tracking-[0.14em] text-white/55 md:text-xs";
+const LABEL = "whitespace-nowrap text-[11px] uppercase leading-none tracking-[0.14em] text-black/55 md:text-xs";
 // Rule between cells, and the padding either side of it — in em, so it scales
 // with the figures.
-const RULE = "border-l border-white/20 pl-[0.6em]";
-const GAP = "pr-[0.6em]";
+// Rules and the padding either side of them are `md` only, where the panel
+// is one row and they divide it. On a phone it is a centred block of three
+// columns over two or three rows, and a rule down the left of a cell there
+// pointed at nothing — it is not between anything, and with the figures
+// centred it did not even line up with them.
+const RULE = "md:border-l md:border-black/20 md:pl-[0.6em]";
+const MD_RULE = RULE;
+const GAP = "md:pr-[0.6em]";
 
 /** "Sat 12:41 AM" — the visitor's own clock, ticking. */
 function useClock() {
@@ -374,38 +389,55 @@ export default function WeatherPanel({
   const at = (i: number) => i * STEP_MS;
 
   return (
-    <div className={on ? "wx-on" : undefined} style={{ fontSize: size }}>
+    // Full width, so the seven columns divide the whole window rather than
+    // the space the figures happen to need. Shrink-to-fit put the row's own
+    // mass left of centre whenever the last cell's label was the short one.
+    <div className={`w-full ${on ? "wx-on" : ""}`} style={{ fontSize: size }}>
       <p className="sr-only">{summary(place, w)}</p>
       <div aria-hidden>
-        {/* Dateline: the place and the visitor's own time. */}
-        <div
-          className="mb-[0.75em] flex items-center gap-2 text-[15px] text-white/75 md:text-base"
-          style={{
-            opacity: on ? 1 : 0,
-            transform: on ? "none" : "translateY(12px)",
-            transition: `opacity ${RISE_MS}ms ease, transform ${RISE_MS}ms ease`,
-          }}
-        >
-          <svg {...svgProps} className="wx-draw size-[1.15em] shrink-0">
-            <path
-              d="M20 10c0 5-5.54 10.19-7.4 11.8a1 1 0 0 1-1.2 0C9.54 20.19 4 15 4 10a8 8 0 0 1 16 0"
-              pathLength={1}
-            />
-            <circle cx="12" cy="10" r="3" pathLength={1} />
-          </svg>
-          {place && <span>{place}</span>}
-          {place && <span className="text-white/35">/</span>}
-          <span>{clock}</span>
-        </div>
-
         {w && (
-          // Phones: three columns, the forecast taking two on the second row.
-          // md up: one row, ruled between cells.
+          // Phones: three columns, the forecast taking two on its own row.
+          // md up: one row across the window, every cell sharing the slack
+          // equally (`flex-1`) except the last, which takes only the width
+          // of its own figures. Equal all the way along, the last cell's
+          // share was mostly the empty half of its column — it is pulled
+          // flush right, so that emptiness opened as a gap between it and
+          // the day before it. Giving its width back to the other seven
+          // closes that gap and leaves the row's two ends where they were.
+          // Flex rather than a grid of named columns because the readings
+          // are each conditional, and a column count would leave empty
+          // columns at the end whenever one of them is missing. The
+          // forecast's phone wrapper goes `contents` at md so its three
+          // days become items in their own right; that is also why the rule
+          // in front of them moves to the first day.
           <div className="grid grid-cols-3 gap-y-[0.8em] md:flex md:gap-y-0">
+            {/* Where the visitor is and what time it is there, as a cell
+                like the rest. It was a line centred over the row, which read
+                as a caption for the weather rather than as the first fact
+                in it — and left the row's own top edge ragged. */}
+            <Cell
+              i={0}
+              shown={on}
+              className={GAP}
+              graphic={
+                <svg {...svgProps} className="wx-draw h-full w-auto">
+                  <path
+                    d="M20 10c0 5-5.54 10.19-7.4 11.8a1 1 0 0 1-1.2 0C9.54 20.19 4 15 4 10a8 8 0 0 1 16 0"
+                    pathLength={1}
+                  />
+                  <circle cx="12" cy="10" r="3" pathLength={1} />
+                </svg>
+              }
+              value={place ?? clock}
+              label={place ? clock : "Local time"}
+            />
             <Cell
               i={1}
               shown={on}
-              className={GAP}
+              // Ruled from md, where the dateline is the cell before it. On a
+              // phone it leads its own row, and a rule down the left edge of
+              // a row reads as a stray mark.
+              className={`${GAP} ${MD_RULE}`}
               graphic={<Icon kind={w.icon} className="h-full w-auto" delay={at(1)} />}
               value={
                 <>
@@ -418,12 +450,12 @@ export default function WeatherPanel({
               <Cell
                 i={2}
                 shown={on}
-                className={`${RULE} ${GAP} md:w-[4.6em]`}
+                className={`${RULE} ${GAP}`}
                 graphic={<RangeBar low={w.low} high={w.high} now={w.temp} shown={on} delay={at(2)} />}
                 value={
                   <>
                     <Count to={w.high} shown={on} delay={at(2)} />°
-                    <span className="text-white/45">
+                    <span className="text-black/45">
                       {" / "}
                       <Count to={w.low} shown={on} delay={at(2)} />°
                     </span>
@@ -432,51 +464,79 @@ export default function WeatherPanel({
                 label="High / Low"
               />
             )}
-            {w.rain !== null && (
-              <Cell
-                i={3}
-                shown={on}
-                className={`${RULE} md:pr-[0.6em]`}
-                graphic={<RainGauge pct={w.rain} shown={on} delay={at(3)} />}
-                value={
-                  <>
-                    <Count to={w.rain} shown={on} delay={at(3)} />%
-                  </>
-                }
-                label="Rain chance"
-              />
-            )}
-            {w.wind && (
-              <Cell
-                i={4}
-                shown={on}
-                className={`${GAP} md:border-l md:border-white/20 md:pl-[0.6em]`}
-                graphic={<WindDial deg={w.wind.deg} shown={on} delay={at(4)} />}
-                value={
-                  <>
-                    <Count to={w.wind.speed} shown={on} delay={at(4)} />
-                    <span className="text-[0.55em] text-white/70"> {w.wind.unit}</span>
-                  </>
-                }
-                label={`Wind ${w.wind.from}`}
-              />
-            )}
+            {/* Rain and wind ride together across the phone grid, the way
+                the forecast does: two cells left in a three-column row sat
+                against its left edge with a hole beside them. At md the
+                wrapper is `contents` and they are columns of the one row
+                again. */}
+            <div className="col-span-3 flex justify-center gap-[0.9em] md:contents">
+              {w.rain !== null && (
+                <Cell
+                  i={3}
+                  shown={on}
+                  className={`${RULE} md:pr-[0.6em]`}
+                  graphic={<RainGauge pct={w.rain} shown={on} delay={at(3)} />}
+                  value={
+                    <>
+                      <Count to={w.rain} shown={on} delay={at(3)} />%
+                    </>
+                  }
+                  label="Rain chance"
+                />
+              )}
+              {w.wind && (
+                <Cell
+                  i={4}
+                  shown={on}
+                  className={`${GAP} ${MD_RULE}`}
+                  graphic={<WindDial deg={w.wind.deg} shown={on} delay={at(4)} />}
+                  value={
+                    <>
+                      <Count to={w.wind.speed} shown={on} delay={at(4)} />
+                      <span className="text-[0.55em] text-black/70"> {w.wind.unit}</span>
+                    </>
+                  }
+                  label={`Wind ${w.wind.from}`}
+                />
+              )}
+            </div>
+
             {w.days.length > 0 && (
+              // Across the whole phone grid and centred in it: three days
+              // are a strip, and left-aligned in two of three columns they
+              // read as a row that had run out of room.
               <div
-                className={`col-span-2 flex gap-[0.55em] ${RULE}`}
-                style={{
-                  opacity: on ? 1 : 0,
-                  transform: on ? "none" : "translateY(12px)",
-                  transition: `opacity ${RISE_MS}ms ease ${at(5)}ms, transform ${RISE_MS}ms ease ${at(5)}ms`,
-                }}
+                className={`col-span-3 flex justify-center gap-[0.9em] ${RULE} md:contents`}
               >
                 {w.days.map((d, k) => (
-                  <div key={d.day} className="flex flex-col gap-[0.32em]">
+                  <div
+                    key={d.day}
+                    // The last cell is pulled flush to its column's right
+                    // edge, so the row ends as far from the window's right
+                    // as the first cell starts from its left. With equal
+                    // columns and everything left-aligned, the short label
+                    // on the last day left a gap there that read as the
+                    // whole row sitting off-centre. It is the one cell with
+                    // no rule in front of it, so nothing is stranded by the
+                    // move.
+                    className={`flex min-w-0 flex-col gap-[0.32em] max-md:items-center max-md:text-center md:flex-1 ${
+                      k === 0 ? MD_RULE : ""
+                    } ${
+                      k === w.days.length - 1
+                        ? "md:flex-none md:items-end md:text-right"
+                        : ""
+                    }`}
+                    style={{
+                      opacity: on ? 1 : 0,
+                      transform: on ? "none" : "translateY(12px)",
+                      transition: `opacity ${RISE_MS}ms ease ${at(5) + k * 120}ms, transform ${RISE_MS}ms ease ${at(5) + k * 120}ms`,
+                    }}
+                  >
                     <div className="flex h-[1em] items-center">
                       <Icon kind={d.icon} className="h-[0.8em] w-auto" delay={at(5) + k * 120} />
                     </div>
                     <div className="whitespace-nowrap font-medium leading-none">
-                      {d.high}°<span className="text-[0.6em] text-white/45"> {d.low}°</span>
+                      {d.high}°<span className="text-[0.6em] text-black/45"> {d.low}°</span>
                     </div>
                     <div className={LABEL}>{d.day}</div>
                   </div>

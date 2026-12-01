@@ -27,13 +27,21 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* White, which is what the first paint is: the app is client-only, so until
+   its bundle mounts this rule is the whole page. The landing it mounts into
+   is a white plate, so nothing flashes — it used to be near-black here and
+   the site opened on a dark field that then turned over. The portfolio's own
+   chrome is still dark and sets it on `main`; this is the page behind it,
+   seen on the first frame and in an overscroll. `color` follows, since it is
+   the default for anything that sets none and white type on white is
+   nothing at all. */
 html,
 body {
   height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
-  background: #070707;
-  color: #ffffff;
+  background: #ffffff;
+  color: #000000;
   font-family: "New Spirit", Helvetica, "Helvetica Neue", Arial, sans-serif;
   -webkit-font-smoothing: antialiased;
 }

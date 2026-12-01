@@ -77,7 +77,8 @@ export const viewport: Viewport = {
   maximumScale: 1,
   userScalable: false,
   viewportFit: "cover",
-  themeColor: "#070707",
+  // Matches the first paint, which is the landing: a white plate.
+  themeColor: "#ffffff",
 };
 
 export default function RootLayout({

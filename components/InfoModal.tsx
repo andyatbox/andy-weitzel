@@ -28,8 +28,10 @@ const FIELD = {
 
 // Type system mirrors the résumé PDF: serif (New Spirit) for name/section/item
 // headings, sans (Arial) for body copy and uppercase labels. The résumé panel
-// is inverted relative to Contact — white sheet, black type — so these
-// résumé-only tokens are black (Contact keeps its own white styling).
+// and Contact are both black type now: the backdrop behind them is 85%
+// white, and white type over that is nothing at all. They were inverted
+// relative to each other, which is why these tokens are stated rather than
+// inherited — the pair still has to move together.
 const NAME = "text-3xl font-medium md:text-4xl";
 const SECTION = "text-2xl font-medium md:text-3xl";
 const ITEM = "text-xl font-medium md:text-2xl";
@@ -339,14 +341,14 @@ function ContactForm() {
 
   if (status === "sent") {
     return (
-      <div className="mt-8 border-t border-white/15 pt-8">
-        <p className="text-base font-medium text-white">
+      <div className="mt-8 border-t border-black/15 pt-8">
+        <p className="text-base font-medium text-black">
           Thanks — your message has been sent.
         </p>
         <button
           type="button"
           onClick={() => setStatus("idle")}
-          className="mt-4 inline-flex items-center rounded-full border border-white/60 px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-white/10"
+          className="mt-4 inline-flex items-center rounded-full border border-black/60 px-5 py-2 text-sm font-medium text-black transition-colors hover:bg-black/10"
         >
           Send another
         </button>
@@ -355,10 +357,10 @@ function ContactForm() {
   }
 
   const fieldCls =
-    "w-full border-b border-white/30 bg-transparent py-2 font-sans-copy text-sm text-white placeholder-white/40 outline-none transition-colors focus:border-white md:text-base";
+    "w-full border-b border-black/30 bg-transparent py-2 font-sans-copy text-sm text-black placeholder-black/40 outline-none transition-colors focus:border-black md:text-base";
 
   return (
-    <form onSubmit={onSubmit} className="mt-8 space-y-6 border-t border-white/15 pt-8">
+    <form onSubmit={onSubmit} className="mt-8 space-y-6 border-t border-black/15 pt-8">
       <input name="name" required placeholder="Full name" className={fieldCls} />
       <input
         name="email"
@@ -377,7 +379,7 @@ function ContactForm() {
       <button
         type="submit"
         disabled={status === "sending"}
-        className="inline-flex items-center rounded-full border border-white/60 px-6 py-2 text-sm font-medium text-white transition-colors hover:bg-white/10 disabled:opacity-50"
+        className="inline-flex items-center rounded-full border border-black/60 px-6 py-2 text-sm font-medium text-black transition-colors hover:bg-black/10 disabled:opacity-50"
       >
         {status === "sending" ? "Sending…" : "Send message"}
       </button>
@@ -420,17 +422,23 @@ export default function InfoModal({
   return (
     // z-90 keeps this above the splash gate (z-80), which repeats these links.
     <div className="fixed inset-0 z-[90] flex items-center justify-center p-4 sm:p-6">
-      {/* Full-screen dark tint + blur backdrop; closes on outside click. */}
+      {/* Full-screen tint + blur backdrop; closes on outside click. White,
+          not the black it was: these panels sit over a landing that is now a
+          white plate and a gallery whose own chrome is dark, and a black
+          scrim over the white one read as the page going out rather than as
+          something arriving over it. Flipping it flips Contact with it —
+          white type over 85% white is nothing at all — which is the pair the
+          theme notes say cannot be split. */}
       <button
         type="button"
         aria-label="Close"
         onClick={onClose}
-        className="absolute inset-0 cursor-default bg-black/65 backdrop-blur-md"
+        className="absolute inset-0 cursor-default bg-white/85 backdrop-blur-md"
       />
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={isResume ? "Resumé" : "Contact"}
+        aria-label={isResume ? "Resume" : "Contact"}
         // Height comes from the measured window, never vh. A vh-sized panel is
         // laid out against the *large* viewport, so on mobile Safari — where
         // the chrome collapses and expands as you scroll — the panel's height
@@ -445,7 +453,7 @@ export default function InfoModal({
         className={`relative z-10 flex w-full flex-col ring-1 ${
           isResume
             ? "max-w-4xl bg-white text-black ring-black"
-            : "max-w-lg text-white ring-white/80"
+            : "max-w-lg text-black ring-black/80"
         }`}
       >
         <button
@@ -453,7 +461,7 @@ export default function InfoModal({
           onClick={onClose}
           aria-label="Close"
           className={`absolute right-4 top-4 z-10 flex h-9 w-9 items-center justify-center rounded-full transition-colors ${
-            isResume ? "text-black hover:bg-black/10" : "text-white hover:bg-white/10"
+            isResume ? "text-black hover:bg-black/10" : "text-black hover:bg-black/10"
           }`}
         >
           <svg
@@ -510,7 +518,7 @@ export default function InfoModal({
                   rel="noopener"
                   className="inline-flex items-center rounded-full border border-black px-5 py-2 font-medium text-black transition-colors hover:bg-black hover:text-white"
                 >
-                  Download Resumé
+                  Download Resume
                 </a>
                 <a
                   href={LINKEDIN_URL}
@@ -526,7 +534,7 @@ export default function InfoModal({
           ) : (
             <>
               <h2 className="pr-12 text-3xl font-medium md:text-4xl">Contact</h2>
-              <div className="mt-5 font-sans-copy text-sm leading-relaxed text-white md:text-base">
+              <div className="mt-5 font-sans-copy text-sm leading-relaxed text-black md:text-base">
                 <p>
                   Nice to meet ya! Feel free to email me at{" "}
                   <a

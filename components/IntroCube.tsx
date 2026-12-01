@@ -112,11 +112,11 @@ function useReelTexture(enabled: boolean) {
 }
 
 /**
- * The reel, flat and full-screen, exactly as CSS `cover` would lay it: the
- * picture is scaled until it fills the window and the overflow is cropped off
- * the long axis, centred. No camera to pull back — this is a full-screen quad
- * with the crop done in texture coordinates, so there is no perspective to
- * get wrong and no letterbox at any window shape.
+ * The reel, flat and filling its canvas, exactly as CSS `cover` would lay
+ * it: the picture is scaled until it fills the box and the overflow is
+ * cropped off the long axis, centred. No camera to pull back — this is a
+ * quad covering the clip volume with the crop done in texture coordinates,
+ * so there is no perspective to get wrong and no letterbox at any shape.
  *
  * It used to be wrapped stereographically and shown through a lens bent away
  * from that wrap, which curved it like a planetarium dome and let the pointer
@@ -141,9 +141,10 @@ function useReelTexture(enabled: boolean) {
  * reading back the reel every frame to redraw it. Same gesture, same
  * vocabulary, done in the shader that is already drawing the picture.
  */
-// The picture, dimmed: the sky is a bed for the copy over it, so it reads
-// below the type rather than competing with it.
-const REEL_DIM = 0.55;
+// The picture is written out at full strength. Its darkening tint is a DOM
+// layer over this box now (see AgentIntro), which is one number in one place
+// rather than a shader constant multiplied by a scrim's alpha — and the two
+// used to compound, so "40%" meant neither 40% nor anything nameable.
 // The warp, at full strength. The radius is a multiple of the resting one —
 // the patch under the cursor opens out until it covers the screen — and the
 // twist and split are multiples of the teasers' own, so the effect is the
@@ -178,7 +179,6 @@ precision highp float;
 precision mediump float;
 #endif
 uniform sampler2D u_map;
-uniform float u_dim;
 // Cover: the share of the picture each axis shows, 1 on the axis that fits.
 uniform vec2 u_crop;
 // Screen aspect, used to measure distance in units that are square on screen.
@@ -245,7 +245,7 @@ void main() {
     texture2D(u_map, toUv(sample_ / a)).g,
     texture2D(u_map, toUv((sample_ + radial) / a)).b
   );
-  gl_FragColor = vec4(col * u_dim, 1.0);
+  gl_FragColor = vec4(col, 1.0);
 }
 `;
 
@@ -267,7 +267,6 @@ function Reel({
     const geometry = new THREE.PlaneGeometry(2, 2);
     const uniforms = {
       u_map: { value: null as THREE.Texture | null },
-      u_dim: { value: REEL_DIM },
       u_crop: { value: new THREE.Vector2(1, 1) },
       u_aspect: { value: 1 },
       u_mouse: { value: new THREE.Vector2(0, 0) },
@@ -361,9 +360,11 @@ function Reel({
 }
 
 /**
- * The landing's backdrop: the sizzle reel flat and full-bleed behind the
- * copy, cropped as CSS `cover` would, until the visitor asks for the work
- * (see Reel). It owns the viewport rather than sitting in a box.
+ * The landing's backdrop: the sizzle reel flat behind the copy, cropped as
+ * CSS `cover` would, until the visitor asks for the work (see Reel). It
+ * owned the whole viewport while the gate was copy over a full-bleed film;
+ * the gate is a monogram with the reel inside its letterforms now, so it is
+ * given a `box` the size of that mark and crops for it.
  *
  * A morphing shape of the same footage used to hang in front of it, riding
  * the cursor; then the reel itself was a curved dome the cursor turned. Both
@@ -373,19 +374,35 @@ function Reel({
 function IntroCube({
   visible,
   warp = false,
+  box,
 }: {
   /** False once the intro is dismissed; tears the stream down. */
   visible: boolean;
   /** The way in is under the cursor: the reel warps behind it. */
   warp?: boolean;
+  /**
+   * The rectangle the reel is `cover`-fitted inside, centred in the window.
+   * Omitted, it fills the window as it always did.
+   *
+   * The landing shows the reel only through the holes in a monogram, so a
+   * full-bleed picture was mostly being thrown away — and worse, cropped for
+   * a shape it was not seen in: a 16:9 reel covering a 16:9 window shows
+   * everything, while the letterforms it actually reaches are a band across
+   * the middle. Sizing the box to the mark instead means `cover` crops for
+   * the mark, so what survives is chosen rather than left over.
+   */
+  box?: { width: number; height: number };
 }) {
   const texture = useReelTexture(visible);
 
   return (
     <div
       aria-hidden
-      className="pointer-events-none absolute inset-0 z-0"
+      className={`pointer-events-none absolute z-0 ${
+        box ? "left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2" : "inset-0"
+      }`}
       style={{
+        ...box,
         opacity: texture ? 1 : 0,
         transition: "opacity 1.1s ease 120ms",
       }}
