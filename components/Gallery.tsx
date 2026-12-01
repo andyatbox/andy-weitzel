@@ -324,6 +324,20 @@ function GalleryScene({
   onIndexChange,
 }: GalleryProps) {
   const { size, camera, gl, scene } = useThree();
+  // The scene, reachable from the page in development only.
+  //
+  // Everything in here — plane scale, texture crop, which texture an item is
+  // actually showing — is invisible to the DOM, so a browser-driving test
+  // could only ever judge it by eye, and a stale UV crop is exactly the kind
+  // of fault that looks plausible in a screenshot. (One shipped: thumbnails
+  // came back from the grid still cropped for their cell.) With this, a test
+  // can read `repeat` against the source's real dimensions and prove the
+  // picture is undistorted rather than guess. `process.env.NODE_ENV` is
+  // substituted at build time, so none of this reaches production.
+  useEffect(() => {
+    if (process.env.NODE_ENV === "production") return;
+    (window as unknown as { __scene?: unknown }).__scene = scene;
+  }, [scene]);
   // Only while closed: an open project fills the window exactly, and this is
   // the resting value React writes to the mesh whenever the canvas resizes —
   // which it does all through the open transition. Left at the teaser size
@@ -884,13 +898,30 @@ function GalleryScene({
         redRefs.current[i]?.scale.set(sw, sh, 1);
         greenRefs.current[i]?.scale.set(sw, sh, 1);
         blueRefs.current[i]?.scale.set(sw, sh, 1);
-        // Re-crop the texture to the live aspect each frame, else the UVs
-        // stay at the old aspect while the geometry scales — stretching the
-        // image. Titles are centred on the plane's own origin, so they need
-        // no repositioning as it grows.
-        const tex = texAt(i);
-        if (tex) applyCover(tex, sw / sh);
       }
+      // Re-crop whatever is on screen to the live aspect, every frame —
+      // else the UVs stay at the old aspect while the geometry scales, and
+      // the image stretches. Titles are centred on the plane's own origin,
+      // so they need no repositioning as it grows.
+      //
+      // Every frame, and not only while `resizing`, because *which* texture
+      // an item shows changes on its own: the grid's pool adopts a cell and
+      // hands it back, the active teaser swaps to video and away again. A
+      // texture that stops being the displayed one keeps whatever crop it
+      // had when it was dropped, and no React effect re-applies it — the
+      // deps it hangs on (the texture object, the plane size) have not
+      // moved. That is how a thumbnail abandoned mid-morph came back to the
+      // strip still cropped for its grid cell: 16:9 UVs in a portrait plane,
+      // squashed flat — and how every still in a slideshow's first pass was
+      // drawn 13% narrow for a frame, since a texture is born at repeat 1,1
+      // and its React effect lands a paint too late. Cropping only the one
+      // on screen is enough to fix both,
+      // since a stale texture is corrected on the first frame it is shown
+      // (useFrame runs before the render, so there is no bad frame), and it
+      // costs a couple of vector writes — `repeat`/`offset` feed the uv
+      // transform and upload nothing.
+      const tex = texAt(i);
+      if (tex) applyCover(tex, sw / sh);
 
       // The fade is what filtering *is* here: an item that stops matching
       // keeps its mesh, its geometry and its texture and simply stops being
