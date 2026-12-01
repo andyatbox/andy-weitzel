@@ -265,11 +265,7 @@ back is the git tag `pre-single-portfolio`**, not a flag.
   shared `REEL_EMBED` name left to grab by accident, which is what a caller
   reaching for "the reel" used to get. Neither asset has an audio track
   (every rendition in either manifest is video-only), which is why there is
-  no sound control. The watch cut is published as a **single 1080p rendition**
-  at ~9 Mbps, so `MAX_HEIGHT`/`MAX_HEIGHT_TOUCH` currently cap nothing and
-  there is no ladder to adapt down on a slow connection — harmless as code
-  (`attachHls` caps only when some rendition fits) but the first thing to
-  check before blaming the player. It rides
+  no sound control. It rides
   `infoOpenRef` in `PortfolioApp` like the info panels, which is what tells
   the window-level scroll/drag and the hover tooltip to stand down.
 - **`components/project/`** — the full-screen project detail overlay
@@ -561,6 +557,14 @@ the chrome (white), not the light panels, which all set their own.
   (`DECODE_VIDEO_TEXTURE`) baked in at program-compile time; changing `map` on
   a live material doesn't recompile it, and video silently renders with lifted
   blacks. `ChannelPlanes` keys its materials on the source kind for this.
+- **A freshly uploaded Gumlet asset serves a partial ladder.** The top
+  rendition is published first, at a provisional bitrate, and the rest appear
+  over the next hour or so — the new reel's manifest advertised 1080p alone
+  at ~9 Mbps and settled into a 360-1080 ladder at 2.3 Mbps. So a new asset
+  that looks mis-encoded probably isn't: re-read the master manifest an hour
+  later before changing code, or the player's rendition caps, to suit it.
+  (`attachHls` is safe either way — it caps only when it finds a rendition
+  that fits, and leaves playback uncapped when none does.)
 - **Gumlet embeds**: `disable_player_controls=true` hides the scrubber/chrome
   but *not* the built-in center play button (which is purple and can't be
   removed via embed params). The only fix is covering the iframe entirely

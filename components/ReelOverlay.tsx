@@ -22,18 +22,12 @@ import { REEL_WATCH_EMBED } from "@/lib/reel";
  * engine-by-engine question of how to play a Gumlet stream at all is the same
  * wherever it is asked.
  *
- * The source carries no audio track — its one rendition is video-only, as the
- * backdrop's whole ladder was — so there is deliberately no sound control to
- * offer. Check that before assuming a silent reel is a bug here.
+ * The source carries no audio track — every rendition in the manifest is
+ * video-only, as the backdrop's are — so there is deliberately no sound
+ * control to offer. Check that before assuming a silent reel is a bug here.
  */
 
-/**
- * Tallest rendition to pull. The same policy the landing uses, and currently
- * moot: this asset publishes 1080p alone, so there is nothing to cap to and
- * the touch cap finds no rendition to pick (`attachHls` then leaves it
- * uncapped rather than stalling). Both numbers start mattering again the day
- * the asset is re-encoded with a ladder.
- */
+/** Tallest rendition to pull. The same policy the landing uses. */
 const MAX_HEIGHT = 1080;
 const MAX_HEIGHT_TOUCH = 720;
 

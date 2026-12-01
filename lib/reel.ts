@@ -22,11 +22,13 @@ export const REEL_BACKDROP_EMBED =
   "https://play.gumlet.io/embed/6ac0ee1dd6a6ba7c2cbf0b19";
 
 /**
- * The full reel (`ReelOverlay`). 4m35s, and published as a *single* 1080p
- * rendition at ~9 Mbps — there is no ladder to adapt down, so `maxHeight` has
- * nothing to choose and every viewer gets the one stream. Harmless as code
- * (`attachHls` caps only when it finds a rendition that fits) but worth
- * knowing before blaming a slow connection on the player.
+ * The full reel (`ReelOverlay`). 4m35s, a 360-1080 ladder like the backdrop's.
+ *
+ * It did not look like that for the first hour after upload: Gumlet publishes
+ * the top rendition before the rest are encoded, so the master manifest
+ * briefly advertised 1080p alone, at a provisional bitrate three times the
+ * finished one. Nothing is wrong with a new asset that reads that way — give
+ * it an hour and re-read the manifest before changing anything to suit it.
  */
 export const REEL_WATCH_EMBED =
   "https://play.gumlet.io/embed/6b0e2ebd787910661dac4548";
