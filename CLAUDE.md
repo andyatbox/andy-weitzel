@@ -257,10 +257,19 @@ back is the git tag `pre-single-portfolio`**, not a flag.
   site it is shown with no shader between it and the viewer. A plain
   `<video>`, so none of the WebGL texture plumbing applies — only `attachHls`
   is shared, since how to play a Gumlet stream at all is the same question
-  everywhere. The id lives in `lib/reel.ts` so this and `IntroCube` can't
-  drift apart; a constant exported from `IntroCube` would drag R3F in behind
-  it. The current asset has no audio track (every rendition in the manifest
-  is video-only), which is why there is no sound control. It rides
+  everywhere. **This and the landing backdrop are two different films**: the
+  gate runs a shorter cut as wallpaper, and this is the full 4m35s reel
+  someone chooses to sit through. Both ids live in `lib/reel.ts`
+  (`REEL_WATCH_EMBED` / `REEL_BACKDROP_EMBED`) — a constant exported from
+  `IntroCube` would drag R3F in behind it — and there is deliberately no
+  shared `REEL_EMBED` name left to grab by accident, which is what a caller
+  reaching for "the reel" used to get. Neither asset has an audio track
+  (every rendition in either manifest is video-only), which is why there is
+  no sound control. The watch cut is published as a **single 1080p rendition**
+  at ~9 Mbps, so `MAX_HEIGHT`/`MAX_HEIGHT_TOUCH` currently cap nothing and
+  there is no ladder to adapt down on a slow connection — harmless as code
+  (`attachHls` caps only when some rendition fits) but the first thing to
+  check before blaming the player. It rides
   `infoOpenRef` in `PortfolioApp` like the info panels, which is what tells
   the window-level scroll/drag and the hover tooltip to stand down.
 - **`components/project/`** — the full-screen project detail overlay

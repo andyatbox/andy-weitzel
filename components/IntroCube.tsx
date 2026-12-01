@@ -20,7 +20,7 @@ import {
 // The reel the sky plays. Any proportions work: the wrap takes the whole
 // picture. Shared with the "Reel" overlay, which shows the same stream
 // flat.
-import { REEL_EMBED as EMBED } from "@/lib/reel";
+import { REEL_BACKDROP_EMBED as EMBED } from "@/lib/reel";
 // The decode, capped in height, with uploads gated well below the source's
 // frame rate. Desktops get up to 1080p, which the sky shows near 1:1; touch
 // devices, where both decode and upload cost more, stop at 720p.

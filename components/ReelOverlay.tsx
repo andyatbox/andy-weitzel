@@ -8,24 +8,32 @@ import {
   type HlsHandle,
 } from "@/lib/hlsVideo";
 import { detectTouch } from "@/lib/pointerFx";
-import { REEL_EMBED } from "@/lib/reel";
+import { REEL_WATCH_EMBED } from "@/lib/reel";
 
 /**
- * The sizzle reel, full-screen and flat.
+ * The full reel, full-screen and flat.
  *
- * The landing gate plays the same stream (`REEL_EMBED`) bent around a shape
- * and a dome; this is the other half of that idea — the one place on the site
- * the reel is shown as shot, with no shader between it and the viewer. It is
- * a plain `<video>`, not a WebGL surface, so none of the texture plumbing
- * (`VideoTexture`, upload throttling, the sRGB-decode trap) applies. What is
- * shared is `attachHls`, because the engine-by-engine question of how to play
- * a Gumlet stream at all is the same wherever it is asked.
+ * The one place on the site a video is shown as shot, with no shader between
+ * it and the viewer — the landing gate's backdrop is a different, shorter cut
+ * bent through WebGL, which is why the two ids are separate constants rather
+ * than one (see lib/reel). It is a plain `<video>`, not a WebGL surface, so
+ * none of the texture plumbing (`VideoTexture`, upload throttling, the
+ * sRGB-decode trap) applies. What is shared is `attachHls`, because the
+ * engine-by-engine question of how to play a Gumlet stream at all is the same
+ * wherever it is asked.
  *
- * The source carries no audio track — every rendition in the manifest is
- * video-only — so there is deliberately no sound control to offer.
+ * The source carries no audio track — its one rendition is video-only, as the
+ * backdrop's whole ladder was — so there is deliberately no sound control to
+ * offer. Check that before assuming a silent reel is a bug here.
  */
 
-/** Tallest rendition to pull. The same policy the landing uses. */
+/**
+ * Tallest rendition to pull. The same policy the landing uses, and currently
+ * moot: this asset publishes 1080p alone, so there is nothing to cap to and
+ * the touch cap finds no rendition to pick (`attachHls` then leaves it
+ * uncapped rather than stalling). Both numbers start mattering again the day
+ * the asset is re-encoded with a ladder.
+ */
 const MAX_HEIGHT = 1080;
 const MAX_HEIGHT_TOUCH = 720;
 
@@ -56,7 +64,7 @@ export default function ReelOverlay({
     let handle: HlsHandle | null = null;
 
     void (async () => {
-      const src = await resolveHls(REEL_EMBED);
+      const src = await resolveHls(REEL_WATCH_EMBED);
       if (!alive) return;
       if (!src) {
         setFailed(true);
