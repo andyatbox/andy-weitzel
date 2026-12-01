@@ -970,7 +970,9 @@ export default function PortfolioApp({
           stripes, not the logo, were most of what showed. The mark is the
           component the rail uses, at the size the gap allows, so there is one
           AW on the site rather than one in markup and one in an asset nobody
-          could find. */}
+          could find — but `still`, because this field is itself being
+          uncovered by a slide and a second motion inside it reads as a
+          glitch. */}
       {introLogo && (
         <div
           aria-hidden
@@ -978,6 +980,7 @@ export default function PortfolioApp({
           style={heroRect}
         >
           <LogoMark
+            still
             className="h-auto text-black"
             style={{ width: "min(42%, 460px)" }}
           />

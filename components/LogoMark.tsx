@@ -25,13 +25,21 @@ const STRIPES = [
  * AW monogram: stripes sliding through a parallelogram window, resting on the
  * monogram for 3s between slides. Inherits color via fill="currentColor" — set
  * text color to tint.
+ *
+ * `still` drops the slide and leaves the stripes at rest, which is the
+ * monogram itself (the animation starts and ends there). It is for the field
+ * that shows behind the panel on arrival: that mark is uncovered by a slide
+ * of its own and is on screen for half a second, so a second motion inside it
+ * reads as a glitch rather than as a logo.
  */
 export default function LogoMark({
   className,
   style,
+  still = false,
 }: {
   className?: string;
   style?: React.CSSProperties;
+  still?: boolean;
 }) {
   // A clip id per instance: the landing and the menu can both be on screen,
   // and a shared id would tie one logo's clipping to the other's markup (and
@@ -54,7 +62,7 @@ export default function LogoMark({
         </clipPath>
       </defs>
       <g clipPath={`url(#${clipId})`}>
-        <g className="logo-slide">
+        <g className={still ? undefined : "logo-slide"}>
           {STRIPES.map((points) => (
             <polygon key={points} points={points} />
           ))}
