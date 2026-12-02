@@ -24,7 +24,6 @@ interface MenuProps {
   isLandscape: boolean;
   viewport: ViewportState;
   engine: ScrollEngine;
-  intro: boolean;
   onSelectItem: (index: number) => void;
   // Prev/next chevrons: ±1 teaser, no wheel or drag involved.
   onStepItem: (delta: number) => void;
@@ -52,8 +51,8 @@ interface MenuProps {
 }
 
 // How long the rail takes to trade the brand block for the tag row. Matched
-// to the gallery's own morph into the grid (see GRID_EASE in Gallery) rather
-// than to the intro slide, so the two read as one movement.
+// to the gallery's own morph into the grid (see GRID_EASE in Gallery), so the
+// two read as one movement.
 const FILTER_SLIDE_MS = 520;
 const FILTER_SLIDE_EASE = "cubic-bezier(0.7, 0, 0.2, 1)";
 
@@ -231,7 +230,6 @@ export default function Menu({
   isLandscape,
   viewport,
   engine,
-  intro,
   onSelectItem,
   onStepItem,
   onOpenInfo,
@@ -668,7 +666,7 @@ export default function Menu({
     return () => {
       alive = false;
     };
-  }, [brandRoom, filterStatus, filterBtnSize, intro, isLandscape, filterCount]);
+  }, [brandRoom, filterStatus, filterBtnSize, isLandscape, filterCount]);
 
   // The Filters pill's own left padding, which is where its icon — or its
   // label, when the icon is dropped — begins. The logo and the wordmark are
@@ -778,12 +776,6 @@ export default function Menu({
     </button>
   );
 
-  const introAnim = (delay: number): React.CSSProperties => ({
-    opacity: intro ? 1 : 0,
-    transform: intro ? "none" : "translateY(10px)",
-    transition: `opacity 0.38s ease ${delay}ms, transform 0.38s ease ${delay}ms`,
-  });
-
   // Reel / Resumé / Contact, inside the brand block under the portfolio
   // pills (below a divider) in both orientations. The reel leads. It used to
   // be ruled off from the two panels with a typed divider; three pills of the
@@ -824,20 +816,18 @@ export default function Menu({
   const brand = (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-2.5" style={{ paddingLeft: filterPadX }}>
-        <div style={introAnim(0)}>
-          <LogoButton
-            width={logoWidth}
-            hoverFx={hoverFx}
-            onHome={onHome}
-            onHold={onLogoHold}
-          />
-        </div>
-        <div className="leading-tight tracking-tighter" style={introAnim(160)}>
+        <LogoButton
+          width={logoWidth}
+          hoverFx={hoverFx}
+          onHome={onHome}
+          onHold={onLogoHold}
+        />
+        <div className="leading-tight tracking-tighter">
           <NameWheel className="font-medium" style={{ fontSize: nameSize }} />
         </div>
       </div>
 
-      <div className="flex flex-col gap-2" style={introAnim(300)}>
+      <div className="flex flex-col gap-2">
         {/* Where Experiential and Branding used to sit. */}
         {/* Wraps rather than overflows: the brand column is half a phone,
             and "Filters | 16 of 28" with a circle after it does not fit on
@@ -896,10 +886,6 @@ export default function Menu({
     );
   });
 
-  const listFade: React.CSSProperties = {
-    opacity: intro ? 1 : 0,
-    transition: intro ? "opacity 0.15s ease" : "opacity 0.38s ease 300ms",
-  };
   // Landscape: top and bottom fades share this height so the list dissolves
   // symmetrically about its center (the brand box covers everything above the
   // top fade).
@@ -920,9 +906,10 @@ export default function Menu({
 
   // Landscape dissolves the list at its top and bottom through a mask on the
   // list layer itself, not white gradients laid over it. Overlays only hid
-  // rows while everything above them was opaque: the Resumé/Contact bar fades
-  // in with opacity on the intro and on every portfolio switch, and for those
-  // frames the unmasked rows beneath it showed through at full strength. A
+  // rows while everything above them was opaque, and anything above the list
+  // that fades — the brand block, the Reel/Resume/Contact bar — spends those
+  // frames letting the unmasked rows beneath it show through at full
+  // strength. A
   // mask travels with the list, so no sibling's animation can undo it. It
   // also clips to nothing under the brand box. The stops are the FADE_*
   // constants above.
@@ -938,14 +925,10 @@ export default function Menu({
     ? `linear-gradient(to bottom, transparent ${T}px, rgba(0,0,0,${FADE_OUT_A}) ${T + fadeH * (1 - FADE_OUT)}px, rgba(0,0,0,${FADE_IN_A}) ${T + fadeH * (1 - FADE_IN)}px, #000 ${T + fadeH}px, #000 calc(100% - ${B + fadeH}px), rgba(0,0,0,${FADE_IN_A}) calc(100% - ${B + fadeH * (1 - FADE_IN)}px), rgba(0,0,0,${FADE_OUT_A}) calc(100% - ${B + fadeH * (1 - FADE_OUT)}px), transparent calc(100% - ${B}px))`
     : undefined;
   const listLayer: React.CSSProperties = {
-    ...listFade,
     WebkitMaskImage: listMask,
     maskImage: listMask,
   };
 
-  // Fades in and out with the list it drives; explicitly un-clickable while
-  // faded, since opacity alone would leave invisible hit targets during a
-  // portfolio switch.
   const stepper = (
     <div
       className="absolute z-20 flex flex-col"
@@ -954,8 +937,6 @@ export default function Menu({
         top: isLandscape ? centerY : "50%",
         transform: "translateY(-50%)",
         gap: Math.round(chevSize * 0.3),
-        ...listFade,
-        pointerEvents: !intro ? "none" : "auto",
       }}
     >
       <StepButton dir={-1} size={chevSize} onClick={() => onStepItem(-1)} />

@@ -33,16 +33,14 @@ import InfoModal, { type InfoKind } from "./InfoModal";
 import ReelOverlay from "./ReelOverlay";
 import PsychedelicFX from "./PsychedelicFX";
 import AgentIntro from "./AgentIntro";
-import LogoMark from "./LogoMark";
 import Cursor from "./Cursor";
 
 const DRAG_MULTIPLIER = 1.6;
 const FLING_MULTIPLIER = 14;
-// Slide-reveal timing (ms) for the intro.
-const SLIDE_HOLD = 1100;
-const SLIDE_DUR = 620;
 // Landing fade-out (must match the transition duration in AgentIntro). The
-// gallery intro only starts once this has finished.
+// gallery is behind the gate the whole time, fully laid out, so the fade is
+// the whole arrival; this is only how long until the gate can be unmounted
+// (and a deep link's own project opened — see applyRoute).
 const SPLASH_FADE = 400;
 // How long after the teaser reaches full screen the bottom teaser strip comes
 // up: past the project sheet's own fade-in (ProjectModal waits 340ms, then
@@ -90,15 +88,9 @@ export default function PortfolioApp({
         }
       : null,
   );
-  const [intro, setIntro] = useState(deepProject);
-  // Slide-reveal intro: the menu/gallery panel starts pushed off by the canvas
-  // size (menu parked at the window edge), a hero logo sits centered in the
-  // exposed empty area, then the panel slides home.
-  const [slideIn, setSlideIn] = useState(deepProject);
-  const [introLogo, setIntroLogo] = useState(!deepProject);
-  // Splash gate: a full-page black overlay holds the landing until the
-  // visitor asks for the work. `started` flips once they have and the splash
-  // has faded, which is what releases the gallery intro below.
+  // Splash gate: a full-page overlay holds the landing until the visitor
+  // asks for the work. `started` flips once they have and the gate has faded
+  // off the gallery, which is what unmounts it and wakes the teaser video.
   const [started, setStarted] = useState(initialInPortfolio);
   const [splashHiding, setSplashHiding] = useState(false);
   // Resumé / Contact popup + the halftone trigger (hovering those buttons or
@@ -122,11 +114,11 @@ export default function PortfolioApp({
   const [galleryCanvas, setGalleryCanvas] = useState<HTMLCanvasElement | null>(
     null,
   );
-  const introFired = useRef(deepProject);
   const openedRef = useRef(deepProject);
   // True while a Resumé/Contact modal is open, so the global wheel/drag scroll
   // stands down and the modal can scroll natively.
   const infoOpenRef = useRef(initialPanel !== null);
+  // The gate's own unmount, one fade behind the fade itself.
   const splashTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
@@ -279,21 +271,33 @@ export default function PortfolioApp({
     [],
   );
 
-  // The gate answered: fade the overlay out, and only then release the intro
-  // (which holds on the hero logo before sliding the gallery home).
+  // The gate answered: fade it off the gallery, which is already there.
+  //
+  // It used to reveal the work in two movements — the gate faded, exposing an
+  // off-white field with the monogram on it, and after a hold the whole panel
+  // slid home from the window's edge. That made arriving a little film of its
+  // own, which the visitor then had to sit through on the way back from every
+  // return to the landing. The gate is a mark with the reel inside it now, and
+  // fading that off the gallery is the one move the site already had, in
+  // reverse (see returnToLanding): the rail and the teasers are behind it from
+  // the first frame, laid out and textured, and the gate simply stops being in
+  // front of them.
   const chooseStart = useCallback(() => {
     if (splashHiding) return;
     go({ portfolio: true, slug: null });
     engine.reset();
     splashOpenRef.current = false;
     setSplashHiding(true);
+    // `started` unmounts the gate and wakes the teaser video, so it waits for
+    // the fade it would otherwise cut short.
     clearTimeout(splashTimer.current);
     splashTimer.current = setTimeout(() => setStarted(true), SPLASH_FADE);
   }, [engine, go, splashHiding]);
 
-  // The menu logo, tapped: back to the landing. The landing fades in over the
-  // gallery; once it covers everything, the gallery's own intro is rearmed
-  // out of sight, so choosing a portfolio again plays it as on first arrival.
+  // The menu logo, tapped: back to the landing, which fades in over the
+  // gallery. Nothing is torn down or rearmed behind it — the gallery stays
+  // exactly as it was, which is what lets the way back in be this same fade
+  // run the other way.
   const returnToLanding = useCallback(() => {
     if (openedRef.current || splashOpenRef.current) return;
     go({ portfolio: false, slug: null, panel: null });
@@ -311,12 +315,6 @@ export default function PortfolioApp({
     requestAnimationFrame(() =>
       requestAnimationFrame(() => setSplashHiding(false)),
     );
-    splashTimer.current = setTimeout(() => {
-      introFired.current = false;
-      setIntro(false);
-      setSlideIn(false);
-      setIntroLogo(true);
-    }, SPLASH_FADE + 50);
   }, [go]);
 
   // --- the filter view ----------------------------------------------------
@@ -553,10 +551,7 @@ export default function PortfolioApp({
       if (splashOpenRef.current) {
         chooseStart();
         if (slug) {
-          routeTimer.current = setTimeout(
-            () => openSlug(slug),
-            SPLASH_FADE + SLIDE_HOLD + SLIDE_DUR,
-          );
+          routeTimer.current = setTimeout(() => openSlug(slug), SPLASH_FADE);
         }
         return;
       }
@@ -829,25 +824,6 @@ export default function PortfolioApp({
     };
   }, [engine, isTouch, ready]);
 
-  // Fire the intro once — after the splash has been dismissed and both
-  // viewport and portfolios are ready. Content fades in immediately (parked
-  // at the edge beside the hero logo); after a hold the panel slides home,
-  // then the hero logo is removed.
-  useEffect(() => {
-    if (!ready || !started || introFired.current) return;
-    introFired.current = true;
-    const t0 = setTimeout(() => setIntro(true), 60);
-    const t1 = setTimeout(() => setSlideIn(true), SLIDE_HOLD);
-    const t2 = setTimeout(() => setIntroLogo(false), SLIDE_HOLD + SLIDE_DUR);
-    return () => {
-      clearTimeout(t0);
-      clearTimeout(t1);
-      clearTimeout(t2);
-    };
-    // `started` must be here: it flips long after `ready` does, and without it
-    // this effect never re-runs, so the reveal never fires.
-  }, [ready, started]);
-
   // Animate open/close every frame: resize the canvas DOM and slide the menu
   // imperatively, easing the shared `anim.t`. Resizing the canvas per frame
   // forces R3F to re-measure each frame, so the plane dimensions (and camera
@@ -940,60 +916,19 @@ export default function PortfolioApp({
   // modal open.
   const halftone = (!isTouch && infoHover) || infoModal !== null || logoHeld;
 
-  // Menu docks in its corner; the layout effect slides it off via transform.
+  // Menu docks in its corner; the open-project animation slides it off via
+  // transform (see the layout effect).
   const rail = railWidth(width, isLandscape);
-  const canvasW = width - rail;
   const menuRect = isLandscape
     ? { left: 0, top: 0, width: rail, height }
     : { left: 0, top: height * 0.6, width, height: height * 0.4 };
-
-  // Intro: push the whole panel off by the canvas size so the menu parks at the
-  // window edge; the hero logo centers in the exposed (canvas-sized) gap.
-  const slideTransform = slideIn
-    ? "none"
-    : isLandscape
-      ? `translateX(${canvasW}px)`
-      : `translateY(${-(height * 0.6)}px)`;
-  const heroRect: React.CSSProperties = isLandscape
-    ? { left: 0, top: 0, width: canvasW, height }
-    : { left: 0, top: height * 0.4, width, height: height * 0.6 };
 
   return (
     <main
       className="relative w-full overflow-hidden bg-[#070707] text-white"
       style={{ height }}
     >
-      {/* What is behind the panel while it is still parked at the edge: an
-          off-white field with the monogram in the middle of it. It used to be
-          a 650px SVG tile (`public/logo-bg.svg`) of the mark knocked out of a
-          full-bleed field of diagonal stripes, scaled to cover — so the
-          stripes, not the logo, were most of what showed. The mark is the
-          component the rail uses, at the size the gap allows, so there is one
-          AW on the site rather than one in markup and one in an asset nobody
-          could find — but `still`, because this field is itself being
-          uncovered by a slide and a second motion inside it reads as a
-          glitch. */}
-      {introLogo && (
-        <div
-          aria-hidden
-          className="pointer-events-none absolute flex items-center justify-center bg-[#eeeeee]"
-          style={heroRect}
-        >
-          <LogoMark
-            still
-            className="h-auto text-black"
-            style={{ width: "min(42%, 460px)" }}
-          />
-        </div>
-      )}
-
-      <div
-        className="absolute inset-0"
-        style={{
-          transform: slideTransform,
-          transition: `transform ${SLIDE_DUR}ms cubic-bezier(0.7, 0, 0.2, 1)`,
-        }}
-      >
+      <div className="absolute inset-0">
         <div ref={menuRef} className="absolute" style={menuRect}>
           <Menu
             items={items}
@@ -1001,7 +936,6 @@ export default function PortfolioApp({
             isLandscape={isLandscape}
             viewport={viewport}
             engine={engine}
-            intro={intro}
             onSelectItem={selectItem}
             onStepItem={stepItem}
             onOpenInfo={openInfo}
@@ -1019,15 +953,13 @@ export default function PortfolioApp({
           />
         </div>
 
-        {/* Static gray backdrop stays put; only the canvas inside fades, so the
-            crossfade passes through gray rather than flashing the dark page. */}
+        {/* No fade of its own: the gate in front of it is what fades, and a
+            second crossfade underneath only washed the first one out. The
+            backing stays the page's own gray, so a frame where a texture is
+            not yet uploaded is gray rather than transparent. */}
         <div
           ref={galleryRef}
           className="absolute touch-none overflow-hidden bg-[#070707]"
-          style={{
-            opacity: intro ? 1 : 0,
-            transition: "opacity 0.45s ease 60ms",
-          }}
         >
           <div className="h-full w-full">
             <Gallery
@@ -1180,9 +1112,9 @@ export default function PortfolioApp({
         onSelect={goToProject}
       />
 
-      {/* Opening gate (z-80): ask for the work, then the intro reveal runs.
-          It also repeats the Resumé/Contact links, so the popup sits above it
-          at z-90. */}
+      {/* Opening gate (z-80): ask for the work, then fade off it. It also
+          repeats the Resume/Contact links, so the popup sits above it at
+          z-90. */}
       {!started && (
         <AgentIntro
           onChoose={chooseStart}

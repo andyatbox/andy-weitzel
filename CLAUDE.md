@@ -18,7 +18,7 @@ back is the git tag `pre-single-portfolio`**, not a flag.
 ## Architecture
 
 - **`components/PortfolioApp.tsx`** — root orchestrator. Owns the open/close
-  project animation state, the slide-reveal intro, window-level scroll/drag
+  project animation state, the landing gate's fade, window-level scroll/drag
   input, the hover tooltip, the tag filter, and mounts everything else. Two
   lists live here: `everything`, the whole portfolio, and `items`, the part of
   it the tags let through. The filtered
@@ -26,16 +26,26 @@ back is the git tag `pre-single-portfolio`**, not a flag.
   prev/next, the bottom strip — while the gallery gets both, because a
   teaser that has just been filtered out still has to be on screen long
   enough to fade. The filter is deliberately not in the address: it is a way
-  of looking at a portfolio, not a place. What shows behind the panel while
-  it is still parked at the edge on arrival is an off-white (#eeeeee) field
-  with `LogoMark` in black at the centre of it — one AW on the site rather
-  than one in markup and one in an asset — and it is the mark's `still`
-  variant: this field is itself being uncovered by a slide, so a stripe
-  animation running inside it for the half-second it is up reads as a glitch
-  rather than as a logo. It was `public/logo-bg.svg`, a
-  650px tile of the mark knocked out of a full-bleed field of diagonal
-  stripes and scaled to cover, so the stripes were most of what showed; that
-  file is deleted (it is in the history, and at `pre-single-portfolio`). The
+  of looking at a portfolio, not a place.
+  **Arriving is one move: the gate fades off the work.** The rail and the
+  gallery are behind it from the first frame, laid out and textured — the
+  gate is a `fixed` plate at z-80 over them — so `chooseStart` only fades
+  that plate (`SPLASH_FADE`, which must match AgentIntro's own transition)
+  and `started`, which unmounts it and wakes the teaser video, waits out the
+  fade it would otherwise cut short. `returnToLanding` is the same move
+  backwards and nothing is torn down or rearmed between the two, which is
+  what lets them be each other's reverse.
+  It used to arrive in two movements instead: the gate faded to an off-white
+  (#eeeeee) field with the monogram on it, and after a hold (`SLIDE_HOLD`)
+  the whole panel slid home from the window's edge (`SLIDE_DUR`), while the
+  rail's own contents staggered in behind it (`intro`, passed to `Menu`).
+  That made arriving a little film of its own, which the visitor then sat
+  through again after every return to the landing. All of it is gone — the
+  field, the slide, the stagger, `LogoMark`'s `still` variant that the field
+  needed, and before the field, `public/logo-bg.svg` (a 650px tile of the
+  mark knocked out of diagonal stripes, scaled to cover, so the stripes were
+  most of what showed). The history has them, and so does
+  `pre-single-portfolio`. The
   open project's nav — back, then
   prev/next — is one column at the top right; `closeProject` is what "All
   Projects" calls. The left corner used to hold the back button over two
@@ -51,9 +61,9 @@ back is the git tag `pre-single-portfolio`**, not a flag.
   with `mix-blend-mode: screen` over the reel's box: under screen white
   stays white whatever is beneath it and black resolves to exactly what is
   beneath it, so the plate reads as the page and the mark's black
-  letterforms read as windows cut through it. There is one copy of the art,
-  the animated `LogoMark` the rail uses, and it carries film because of
-  what it is painted over. The page behind the plate is **black**, which is
+  letterforms read as windows cut through it. It is the same animated
+  `LogoMark` the rail uses, with nothing done to it: it carries film
+  because of what it is painted over. The page behind the plate is **black**, which is
   what the holes show before the stream arrives and if it never does — a
   white page there would leave the mark invisible rather than filmless.
   The gate was copy over a full-bleed film until 2026-12-01: a column
@@ -78,7 +88,16 @@ back is the git tag `pre-single-portfolio`**, not a flag.
   because spread evenly all five left the wordmark as far from the button
   it belongs with as from anything else on the row. The wordmark and the
   four controls share **one baseline**; see `NameWheel` for why that needs
-  a strut. A phone and a desktop are written as two shapes rather than one
+  a strut. The wordmark is itself a lockup — **a second, small mark leads
+  the name**, the same animated art a cap tall (`MARK_LOCKUP_H`, stated in
+  `em` off the wordmark's own type so the two track each other at every
+  width rather than being two numbers to keep in step). It stands on the
+  row's baseline for free: a flex item with no text of its own has its
+  baseline synthesised from the bottom of its box, which is exactly where
+  the monogram's feet are. On a phone the name stays centred in the width
+  the wheel reserves for "Creative Director", so the gap between mark and
+  word breathes as the wheel rolls — the alternative, hugging the mark,
+  throws the whole lockup left of centre whenever the shorter word is up. A phone and a desktop are written as two shapes rather than one
   with breakpoints on it, since a phone puts the wordmark on a line of its
   own over the four controls — it holds the width of "Creative Director",
   and a 390px line inside these gutters cannot carry both.
@@ -103,7 +122,7 @@ back is the git tag `pre-single-portfolio`**, not a flag.
   the mark, and what survives is chosen rather than left over. A little
   larger than the mark so the crop has a margin to be wrong by: a video
   that lands a pixel off still has picture under every hole. Its darkening
-  tint is **one** DOM layer at 40% over that box; the shader's own
+  tint is **one** DOM layer at 20% over that box; the shader's own
   `REEL_DIM` is gone, because the two used to compound into a number nobody
   could name. What the pointer does there is the **gallery teasers' own
   effect** — the swirl and chromatic split from `lib/pointerFx.ts`, so the
@@ -163,9 +182,11 @@ back is the git tag `pre-single-portfolio`**, not a flag.
 - **`components/LogoMark.tsx`** — the AW monogram: stripes sliding through a
   parallelogram clip (`.logo-slide` in globals.css). The slide is exactly five
   stripes (312.9721 units), so the last frame equals the first and the loop is
-  seamless — keep that if the art changes. `still` drops the class and leaves
-  the stripes where the animation starts and ends, which is the monogram
-  itself — so a still mark needs no second copy of the art.
+  seamless — keep that if the art changes. There are three on the site and
+  all three animate: the big one in the landing's plate, the small one
+  signing the landing's bottom row, and the rail's. It briefly took a `still`
+  prop, for the field the old slide-in uncovered; that field and its one
+  caller went together.
 - **`components/FilterPanel.tsx`** — what takes the rail's place while the
   filters are up: the tags as pills, with a back arrow at the left of the
   header and Reset at the right. An arrow rather than a close X or an
@@ -704,7 +725,14 @@ the chrome (white), not the light panels, which all set their own.
 - **Next dev HMR can wedge** after a parse error (duplicate declaration,
   etc.) — if things look broken after an edit that should have fixed them,
   `rm -rf .next` + restart the dev server, and hard-refresh the browser tab
-  (it can hold a stale client bundle independent of the server).
+  (it can hold a stale client bundle independent of the server). **Running
+  `npm run build` while the dev server is up wedges it the same way**: the
+  two share `.next`, so the build replaces the chunks the running server has
+  already resolved and every request 500s with `Cannot find module
+  './NNN.js'`. Nothing is wrong with the code — but a browser-driven suite
+  started after that reports failures everywhere, which is a long way round
+  to a stale directory. Build before the server is up, or after it is
+  stopped.
 - **DNS**: `andyweitzel.com` apex redirects to `www.andyweitzel.com` on
   Vercel (their recommended setup) — canonical/OG URLs in `app/layout.tsx`
   point to the `www` host accordingly.

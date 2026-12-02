@@ -43,6 +43,13 @@ const MARK_H = 0.52;
 const MARK_W_PHONE = 0.78;
 const MARK_H_PHONE = 0.38;
 
+// The small mark that signs the bottom row, beside the name. Stated against
+// the wordmark's own type rather than in pixels, so it tracks the name at
+// every width: the height is about a cap, which is what makes it read as
+// part of the word rather than as a picture next to it.
+const MARK_LOCKUP_H = "0.74em";
+const MARK_LOCKUP_GAP = "0.4em";
+
 // The way in. An outlined pill rather than the white slab it was: the slab
 // knocked its own label out of the reel with `mix-blend-mode: screen`, which
 // was the only way to show film through type while the film was behind
@@ -181,14 +188,40 @@ export default function AgentIntro({
 
   // The three pieces of the bottom row, named because a phone and a desktop
   // group them differently and the alternative is the same markup twice.
+  //
+  // The wordmark is a lockup: the monogram, then the name. It is the same
+  // animated mark as the one inside the plate and the one in the rail — a
+  // small one signing the row, with the large one above it holding the film.
+  // Sized in `em` off the wordmark's own type, so the two move together at
+  // every width instead of being two numbers to keep in step, and aligned on
+  // the row's baseline: a flex item with no text of its own has its baseline
+  // synthesised from the bottom of its box, which puts the monogram's feet
+  // exactly on the baseline of the letters beside it.
   const wordmark = (
-    <NameWheel
-      // Centred on a phone, where the wordmark is a line of its own over
-      // the controls and the whole column is centred; flush left on a
-      // desktop, where it opens the row and squares up to the gutter.
-      className={`font-medium tracking-tighter ${isPhone ? "text-center" : ""}`}
-      style={{ fontSize: wordSize }}
-    />
+    <div
+      className={`flex shrink-0 items-baseline ${isPhone ? "justify-center" : ""}`}
+      style={{ fontSize: wordSize, gap: MARK_LOCKUP_GAP }}
+    >
+      {/* Hidden from assistive tech: the wheel beside it already reads the
+          name, and the mark's own label would say it a second time. */}
+      <span
+        aria-hidden
+        className="block shrink-0"
+        style={{
+          height: MARK_LOCKUP_H,
+          width: `calc(${MARK_LOCKUP_H} * ${LOGO_ASPECT})`,
+        }}
+      >
+        <LogoMark className="block h-full w-full text-black" />
+      </span>
+      <NameWheel
+        // Centred on a phone, where the wordmark is a line of its own over
+        // the controls and the whole column is centred; flush left on a
+        // desktop, where it opens the row and squares up to the gutter.
+        className={`font-medium tracking-tighter ${isPhone ? "text-center" : ""}`}
+        style={{ fontSize: "1em" }}
+      />
+    </div>
   );
   // The hover lives on a wrapper rather than on the pill: the pill leans
   // toward the cursor, so it is moving while the cursor is near it, and a
@@ -276,7 +309,7 @@ export default function AgentIntro({
           the only part of the reel anyone ever sees. */}
       <div
         aria-hidden
-        className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-black/40"
+        className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-black/20"
         style={reelBox}
       />
 
