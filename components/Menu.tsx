@@ -566,7 +566,15 @@ export default function Menu({
   // No hover effect, unlike every other control in the rail: the psychedelic
   // warp and the morph into the grid are both started by the same gesture,
   // and the warp paints straight over the animation it triggered.
-  const filterBtnSize = workPillSize;
+  // On a phone held upright it takes the quiet links' size instead of the
+  // portfolio pills' old one. That size was set when this stood where two
+  // pills carrying the portfolio choice stood; it is the only control in
+  // the brand block now, and a third larger than the row beneath it, it
+  // read as a heading rather than as one of the rail's buttons. There is
+  // room for it: the label shortens to "15/27" at that width anyway, and
+  // smaller type is also what lets the grid icon stay.
+  const filterBtnSize =
+    !isLandscape && !isMedium ? linkPillSize : workPillSize;
   // What the eye is counting: the whole portfolio, or the part of it on
   // screen against the whole. "works" rather than "projects" because the
   // word has to earn its place on a phone, and the eye already says that

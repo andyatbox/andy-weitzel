@@ -46,7 +46,7 @@ back is the git tag `pre-single-portfolio`**, not a flag.
   the sizzle reel playing inside it**, on a white page, with a row of
   location and weather data graphics (`WeatherPanel.tsx`; data from
   `app/api/greeting`, Open-Meteo + Vercel's geo headers) above it, and the
-  wordmark, **Portfolio**, Reel, Resumé and Contact below.
+  wordmark, **Portfolio**, Reel, Resume and Contact below.
   Nothing is masked, clipped or composited. A white plate covers the window
   with `mix-blend-mode: screen` over the reel's box: under screen white
   stays white whatever is beneath it and black resolves to exactly what is
@@ -259,10 +259,16 @@ back is the git tag `pre-single-portfolio`**, not a flag.
   squashed-teaser bug above survived. It is compiled out of production by a
   `process.env.NODE_ENV` guard.
 - **`components/Menu.tsx`** — the DOM nav/menu panel (logo, name, role
-  ticker, then the **Filters** button and its reset, then Reel, Resumé and
+  ticker, then the **Filters** button and its reset, then Reel, Resume and
   Contact, then the infinite scrolling item list). Filters stands exactly
-  where the Experiential and Branding pills used to, at their size, and it
-  carries the count inside itself: `Filters | <eye> 28 works`, or `Filters |
+  where the Experiential and Branding pills used to; it keeps their size in
+  landscape and on anything `md` or wider, but on a phone held upright it
+  takes the quiet links' size instead — that size was set when two pills
+  carrying the portfolio choice stood here, and as the block's only control,
+  a third larger than the row beneath it, it read as a heading rather than
+  as one of the rail's buttons. The smaller type is also what finally lets
+  the grid icon stay on a 390px phone, where it had always been dropped.
+  It carries the count inside itself: `Filters | <eye> 28 works`, or `Filters |
   <eye> 16 of 28` once a tag is on. One control rather than a button with a
   label beside it — how much work is on screen is what anyone who has just
   touched a tag wants to know, and a number next to a button is read as part
@@ -325,14 +331,14 @@ back is the git tag `pre-single-portfolio`**, not a flag.
   samples the rendered gallery canvas as a texture and distorts it (swirl,
   domain warp, chromatic aberration). Triggered by hovering the logo/pills;
   requires `preserveDrawingBuffer: true` on the Gallery's `<Canvas>`.
-- **`components/InfoModal.tsx`** — Resumé / Contact popup. Contact posts
+- **`components/InfoModal.tsx`** — Resume / Contact popup. Contact posts
   natively to a Google Form (no iframe, no click-out); résumé is built from
   static JSX content mirroring the source PDF/docx, not fetched from Sanity.
   The PDF itself is `public/Andrew-Weitzel-Resume.pdf`, which the panel links
   to — so a new résumé is two changes, the file and the copy, and they are
   meant to say the same thing.
 - **`components/ReelOverlay.tsx`** — "Reel", the pill that leads the row
-  with Resumé and Contact in both the landing gate and the menu: the sizzle
+  with Resume and Contact in both the landing gate and the menu: the sizzle
   reel full-screen and flat, the one place on the
   site it is shown with no shader between it and the viewer. A plain
   `<video>`, so none of the WebGL texture plumbing applies — only `attachHls`
