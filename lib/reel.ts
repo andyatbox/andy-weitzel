@@ -17,9 +17,17 @@
  * here instead (see CLAUDE.md).
  */
 
-/** Behind the landing gate (`IntroCube`). 2m57s, a 360–1080 ladder. */
+/**
+ * Behind the landing gate (`IntroCube`). 3m17s, 1080p59.94, no audio track.
+ *
+ * Swapped on 2026-12-02; the one before it was 2m57s (6ac0ee1d…). At the
+ * time of the swap its manifest advertised 1080p alone — the partial ladder
+ * a Gumlet asset serves for its first hour, not a mis-encode (see
+ * `REEL_WATCH_EMBED` below and CLAUDE.md). `attachHls` caps only when it
+ * finds a rendition that fits, so it plays uncapped until the rest land.
+ */
 export const REEL_BACKDROP_EMBED =
-  "https://play.gumlet.io/embed/6ac0ee1dd6a6ba7c2cbf0b19";
+  "https://play.gumlet.io/embed/6b0faf101af6301d8902220e";
 
 /**
  * The full reel (`ReelOverlay`). 4m35s, a 360-1080 ladder like the backdrop's.
