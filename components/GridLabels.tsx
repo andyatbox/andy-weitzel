@@ -2,7 +2,12 @@
 
 import { useEffect, useRef } from "react";
 import type { PortfolioItem } from "@/lib/portfolios";
-import { GRID_LABEL_LEADING, type GridLabelLayout } from "./Gallery";
+import {
+  COLUMN_MARK_H,
+  COLUMN_MARK_W,
+  GRID_LABEL_LEADING,
+  type GridLabelLayout,
+} from "./Gallery";
 
 /**
  * The project names under the teasers, while the gallery is in grid form.
@@ -27,6 +32,8 @@ export default function GridLabels({
   layout: React.MutableRefObject<GridLabelLayout | null>;
 }) {
   const refs = useRef<(HTMLDivElement | null)[]>([]);
+  // The triangle that points at the open project's teaser.
+  const markRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     let raf = 0;
@@ -48,6 +55,29 @@ export default function GridLabels({
           el.style.fontSize = `${L.font}px`;
           el.style.transform = `translate3d(${L.x[i]}px, ${L.y[i]}px, 0)`;
         }
+        const mark = markRef.current;
+        if (mark) {
+          const m = L.mark;
+          const named = m.i >= 0 ? refs.current[m.i] : null;
+          if (!L.live || m.on <= 0.004 || m.h <= 0) {
+            if (mark.style.visibility !== "hidden")
+              mark.style.visibility = "hidden";
+          } else {
+            // Centred on the picture and its title together. The title's
+            // height is the browser's to know — one line or two, depending
+            // on the name — so it is read off the element rather than
+            // guessed from the band the column reserves, which is always
+            // two lines tall.
+            const bottom = named
+              ? L.y[m.i] + named.offsetHeight
+              : m.y + m.h;
+            const cy = (m.y + bottom) / 2;
+            mark.style.visibility = "visible";
+            mark.style.opacity = String(m.on);
+            mark.style.transform =
+              `translate3d(0px, ${cy - COLUMN_MARK_H / 2}px, 0)`;
+          }
+        }
       }
       raf = requestAnimationFrame(tick);
     };
@@ -56,7 +86,10 @@ export default function GridLabels({
   }, [items.length, layout]);
 
   return (
-    <div className="pointer-events-none absolute inset-0 overflow-hidden">
+    <div
+      data-gridlabels
+      className="pointer-events-none absolute inset-0 overflow-hidden"
+    >
       {items.map((item, i) => (
         <div
           key={item.id}
@@ -64,7 +97,7 @@ export default function GridLabels({
           // Clamped to two lines, which is what the grid reserves for it:
           // a third line would walk into the row below and the rhythm of
           // the grid is most of what makes it readable.
-          className="absolute left-0 top-0 line-clamp-2 font-medium text-white/85"
+          className="absolute left-0 top-0 line-clamp-2 font-medium text-black/85"
           // The leading is shared with the band the grid reserves for this,
           // so the two can never disagree about how tall two lines are.
           style={{
@@ -76,6 +109,25 @@ export default function GridLabels({
           {item.title}
         </div>
       ))}
+      {/* The triangle in the window's left margin, pointing at the open
+          project. Borders rather than an SVG or a rotated square: three
+          numbers, no file, and nothing to anti-alias twice. A rotated square
+          would also have to be clipped at the edge, which is the one place
+          this must not be. */}
+      <div
+        ref={markRef}
+        aria-hidden
+        className="absolute left-0 top-0"
+        style={{
+          visibility: "hidden",
+          willChange: "transform",
+          width: 0,
+          height: 0,
+          borderTop: `${COLUMN_MARK_H / 2}px solid transparent`,
+          borderBottom: `${COLUMN_MARK_H / 2}px solid transparent`,
+          borderLeft: `${COLUMN_MARK_W}px solid #000`,
+        }}
+      />
     </div>
   );
 }

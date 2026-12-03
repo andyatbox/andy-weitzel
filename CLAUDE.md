@@ -4,8 +4,12 @@ Full-screen, WebGL-driven portfolio site. Next.js 15 (App Router) + React 19 +
 Tailwind 4 + React Three Fiber 9 / Three.js, content from a public Sanity
 dataset. `npm run dev` (defaults to port 3000).
 
-Site is currently **noindex'd** (`app/layout.tsx` + `public/robots.txt`) while
-content is being finished — remove both before public launch.
+Site is **open to search engines** (`robots` in `app/layout.tsx` and
+`public/robots.txt`), as of the launch on 2026-12-02. The two have to agree:
+a meta tag that says index while robots.txt disallows the crawl means the
+page is never fetched to read the tag. Every page inherits the layout's
+`robots`, so a route added later is indexable without anyone saying so —
+which is the way round it should be now, and was the opposite before.
 
 **One portfolio.** There were two, Experiential and Branding, with a switcher
 between them; they were merged into a single list, now at `/work`, on
@@ -15,56 +19,125 @@ shape needed — the switch animation, the per-portfolio remount, the pills in
 the rail and in the open project — is gone rather than hidden, so **the way
 back is the git tag `pre-single-portfolio`**, not a flag.
 
+**One page, and it does not scroll.** The landing and the work are two
+viewport-sized layers stacked one above the other, both `position: fixed`,
+both placed by a single number (`lib/PageScroll.ts`) that a single loop in
+`PortfolioApp` writes to three `translateY`s. The portfolio is no longer
+*launched over* the landing; it is under it.
+
+The journey between them is asked for by name and never by gesture: the
+navbar's **Portfolio** pill goes down, the navbar's **logo** comes back, and
+a wheel or a drag does nothing at all until you are at the work, where it
+belongs to the gallery. It did briefly answer the wheel, and that is exactly
+the thing to not reintroduce: the same gesture was both "go to the
+portfolio" and "read the portfolio", so a notch on the landing scrolled the
+teasers of a gallery nobody had arrived at yet.
+
+**One address.** The site is one page and says so: `/` is the landing and
+the work alike, and the only thing the address still carries is which
+project is open (`/<slug>`). `/work` is gone — see `lib/routes.ts` for what
+that costs and why it is worth it.
+
+**One navbar** (`components/SiteNav.tsx`), which travels: it rests in the
+landing's bottom band, rides up with the page and docks at the top of the
+window over the work. There is no second copy of anything in it.
+
+**One surface, side by side.** A project is not an overlay. The work's
+region is a white rail of titles and a `#F8F8F8` field of teasers; opening a
+project narrows that field to a named **teaser column** about 200px wide and
+puts the project beside it, and the rail's titles slide away. Nothing is laid
+over anything, there is no bottom strip (`ProjectStrip` is deleted), and the
+only two controls are a row at the top left of the project and the scroll
+hint opposite it at the top right. The project **slides in from the right**
+as the field narrows, its left edge riding the field's right edge, so the
+two read as one move; parked, it sits one whole region off the side of the
+site. The site is light throughout — there is no dark surface left anywhere
+on it.
+
+**Pacing.** Every move on the site is slow and eased on purpose, and there
+are four places that set it: `OPEN_MS` / `OPEN_EASE` in `PortfolioApp` (a
+project opening or closing), `GLIDE_MS` in `lib/PageScroll.ts` (the journey),
+`PILL_MS` in `SiteNav`, and `--default-transition-duration` /
+`--default-transition-timing-function` in `app/globals.css`, which are what
+every bare `transition-*` utility in the codebase runs at. Reach for the
+shared one before adding a `duration-*`.
+
 ## Architecture
 
-- **`components/PortfolioApp.tsx`** — root orchestrator. Owns the open/close
-  project animation state, the landing gate's fade, window-level scroll/drag
-  input, the hover tooltip, the tag filter, and mounts everything else. Two
-  lists live here: `everything`, the whole portfolio, and `items`, the part of
-  it the tags let through. The filtered
-  one is what everything counts in — the engine's slots, the menu's rows,
-  prev/next, the bottom strip — while the gallery gets both, because a
-  teaser that has just been filtered out still has to be on screen long
-  enough to fade. The filter is deliberately not in the address: it is a way
-  of looking at a portfolio, not a place.
-  **Arriving is one move: the gate fades off the work.** The rail and the
-  gallery are behind it from the first frame, laid out and textured — the
-  gate is a `fixed` plate at z-80 over them — so `chooseStart` only fades
-  that plate (`SPLASH_FADE`, which must match AgentIntro's own transition)
-  and `started`, which unmounts it and wakes the teaser video, waits out the
-  fade it would otherwise cut short. `returnToLanding` is the same move
-  backwards and nothing is torn down or rearmed between the two, which is
-  what lets them be each other's reverse.
-  It used to arrive in two movements instead: the gate faded to an off-white
-  (#eeeeee) field with the monogram on it, and after a hold (`SLIDE_HOLD`)
-  the whole panel slid home from the window's edge (`SLIDE_DUR`), while the
-  rail's own contents staggered in behind it (`intro`, passed to `Menu`).
-  That made arriving a little film of its own, which the visitor then sat
-  through again after every return to the landing. All of it is gone — the
-  field, the slide, the stagger, `LogoMark`'s `still` variant that the field
-  needed, and before the field, `public/logo-bg.svg` (a 650px tile of the
-  mark knocked out of diagonal stripes, scaled to cover, so the stripes were
-  most of what showed). The history has them, and so does
-  `pre-single-portfolio`. The
-  open project's nav — back, then
-  prev/next — is one column at the top right; `closeProject` is what "All
-  Projects" calls. The left corner used to hold the back button over two
-  portfolio pills, and the project sheet's copy is still inset on both sides
-  to clear a column, because a sheet indented on one side only reads as a
-  mistake.
-- **`components/AgentIntro.tsx`** — the landing gate: **the AW monogram with
-  the sizzle reel playing inside it**, on a white page, with a row of
-  location and weather data graphics (`WeatherPanel.tsx`; data from
-  `app/api/greeting`, Open-Meteo + Vercel's geo headers) above it, and the
-  wordmark, **Portfolio**, Reel, Resume and Contact below.
-  Nothing is masked, clipped or composited. A white plate covers the window
+- **`components/PortfolioApp.tsx`** — root orchestrator. Owns the page's own
+  position, the open/close project animation, window-level wheel and drag,
+  the hover tooltip, the tag filter, and mounts everything else. Two lists
+  live here: `everything`, the whole portfolio, and `items`, the part of it
+  the tags let through. The filtered one is what everything counts in — the
+  engine's slots, the menu's rows, prev/next, the teaser column — while the
+  gallery gets both, because a teaser that has just been filtered out still
+  has to be on screen long enough to fade. The filter is deliberately not in
+  the address: it is a way of looking at a portfolio, not a place.
+  **The project arrives from the right.** Its box is laid out where it will
+  come to rest — against the right edge of the open teaser column — and
+  parked one whole region to the right of that by a `translateX` the
+  open/close loop writes beside the gallery's own rect, so its left edge *is*
+  the gallery's right edge on every frame. One rule covers both orientations,
+  since the gallery's right edge goes to the column in landscape and to zero
+  in portrait. It used to sit still behind the gallery and be uncovered as
+  the gallery narrowed: the same geometry, but from the front that reads as
+  the project fading up *through* the teasers rather than arriving from
+  anywhere. Translated rather than re-laid-out, so the sheet keeps one width
+  for the whole move and nothing inside it reflows; `overflow-hidden` on the
+  region is what keeps the parked sheet off the page.
+  **The page.** The landing, the work and the navbar are three `fixed`
+  layers placed from one number by one loop:
+
+      landing   translateY(-y)
+      work      translateY(-y)       (its own top is one landing down)
+      navbar    translateY(max(0, navRest - y))
+
+  so the bar rises with the landing and then simply stops, and the work
+  arrives flush underneath it. The travel is `height - navH`, which is
+  exactly the distance that takes the landing off the window and brings the
+  work's top to the bar's bottom edge — one number, and nothing in the three
+  layers has to agree about anything else. It is written imperatively because
+  it is a journey, and a React render per frame of it would be a render of
+  the R3F scene in the landing *and* of the gallery's whole tree; the four
+  pieces of state the loop does set (`stuck`, `workNear`, `atWork`) each flip
+  once per journey and are compared against a ref first.
+  `goToWork` and `returnToLanding` are the only two things that move it —
+  see the preamble — and nothing is torn down or rearmed between them, which
+  is what lets them be each other's reverse.
+  Arriving used to be its own little film: a gate that faded off the work,
+  and before that an off-white (#eeeeee) field with the monogram on it that
+  the rail slid home over, with its contents staggered in behind. All of it
+  is gone — the field, the slide, the stagger, `LogoMark`'s `still` variant
+  that the field needed, and `public/logo-bg.svg` before them. The history
+  has them, and so does `pre-single-portfolio`.
+  The open project's nav — back, then prev/next — is one row at the **top
+  left** of the project's region, on the same band as `ScrollHint` at the top
+  right; `closeProject` is what "All Projects" calls. The project sheet's
+  copy is inset on both sides, because a sheet indented on one side only
+  reads as a mistake.
+  **`OPEN_MS` / `OPEN_EASE`** are the open/close move: a *timed* cubic
+  in-out, not a chase. A chase closes a share of the gap each frame, so it is
+  at its fastest the instant it starts and then crawls — the teasers leapt to
+  their new size and the last tenth of the move was the part anyone had time
+  to look at. Three things move at once there (the list leaves, the gallery
+  narrows to its column, the project is uncovered behind them) and a visitor
+  has to be able to see that they are one move and not three.
+- **`components/AgentIntro.tsx`** — the landing: **the AW monogram with the
+  sizzle reel playing inside it**, on a white page, with a row of location
+  and weather data graphics (`WeatherPanel.tsx`; data from
+  `app/api/greeting`, Open-Meteo + Vercel's geo headers) above it. The row
+  of links below it belongs to `SiteNav`, not here — the bar leaves, so the
+  landing cannot own it.
+  It is a *section*, not a gate: the work is one viewport below rather than
+  behind it, and there is nothing here to dismiss.
+  Nothing is masked, clipped or composited. A white plate covers the section
   with `mix-blend-mode: screen` over the reel's box: under screen white
   stays white whatever is beneath it and black resolves to exactly what is
   beneath it, so the plate reads as the page and the mark's black
   letterforms read as windows cut through it. It is the same animated
-  `LogoMark` the rail uses, with nothing done to it: it carries film
-  because of what it is painted over. The page behind the plate is **black**, which is
-  what the holes show before the stream arrives and if it never does — a
+  `LogoMark` the bar uses, with nothing done to it: it carries film because
+  of what it is painted over. The page behind the plate is **black**, which
+  is what the holes show before the stream arrives and if it never does — a
   white page there would leave the mark invisible rather than filmless.
   The gate was copy over a full-bleed film until 2026-12-01: a column
   stacked down one left edge, a `bg-black/45` scrim between it and the reel
@@ -75,43 +148,34 @@ back is the git tag `pre-single-portfolio`**, not a flag.
   the smaller of a width share and a height share) rather than one only the
   browser does. Before that it *typed* at the visitor, and asked "Where to
   begin?" of a gate with one way in.
+  It also had a **black stroke contouring the window** with a "SCROLL FOR
+  PORTFOLIO" tab breaking its bottom rule. Both went when the scroll did:
+  the note was an instruction for a gesture that no longer does anything,
+  and the stroke was the thing the note needed to sit on. `landingEdge` —
+  exported, because the page measures the navbar's resting position from it
+  — is what is left of them: how far the two rows are held inside the
+  window. It used to be two numbers (the stroke's inset, and the air between
+  the stroke and the rows) that were only ever used added together.
   **Three rows, two bands.** The mark is centred in the window; what it
   leaves above is exactly what it leaves below (`band`), and each row is
   centred in its own. The bands are *given* that height rather than sharing
   what is left over, because a row centred inside a padded column is
   centred on the padding, while the band is defined against the mark, which
-  knows nothing about padding. Both rows run the full width in the same
-  gutters (`px-12 sm:px-20 md:px-24`) — the weather divided between its
-  cells, the nav spread with `justify-between` — so the gate's two rows
-  start and end on the same two lines. The nav spreads **four** units, not
-  five: the wordmark and the way in are one lockup with a gap of their own,
-  because spread evenly all five left the wordmark as far from the button
-  it belongs with as from anything else on the row. The wordmark and the
-  four controls share **one baseline**; see `NameWheel` for why that needs
-  a strut. The wordmark is itself a lockup — **a second, small mark leads
-  the name**, the same animated art a cap tall (`MARK_LOCKUP_H`, stated in
-  `em` off the wordmark's own type so the two track each other at every
-  width rather than being two numbers to keep in step). It stands on the
-  row's baseline for free: a flex item with no text of its own has its
-  baseline synthesised from the bottom of its box, which is exactly where
-  the monogram's feet are. On a phone the name stays centred in the width
-  the wheel reserves for "Creative Director", so the gap between mark and
-  word breathes as the wheel rolls — the alternative, hugging the mark,
-  throws the whole lockup left of centre whenever the shorter word is up. A phone and a desktop are written as two shapes rather than one
-  with breakpoints on it, since a phone puts the wordmark on a line of its
-  own over the four controls — it holds the width of "Creative Director",
-  and a 390px line inside these gutters cannot carry both.
-  Portfolio is an outlined pill that fills black on hover. **All four
-  controls warp the reel inside the mark** while the cursor is on them (see
-  IntroCube) — in the rail these same links play the psychedelic effect
-  behind the panels, so the landing answers the hand the same way. It was a white slab with its own
-  label knocked out of the reel by `mix-blend-mode: screen` — the only way
-  to show film through type while the film was behind everything. The mark
-  does that job now, and far better, so the button went back to being a
-  button. The blend that remains is the plate's, and it only reaches the
-  canvas while nothing between them isolates it, which is why neither the
-  plate nor the copy layer carries a z-index (see the gotchas). It sits over
-  **`IntroCube.tsx`** — the sizzle reel (HLS via
+  knows nothing about padding. The weather's own height is **measured**
+  (`weatherH`), not stated as the navbar's: on a phone the panel stacks to
+  three rows, and stating it clipped the weather off the top of every phone.
+  The weather and the bar run the full width in the same gutters
+  (`px-12 sm:px-20 md:px-24`), so the landing's two rows start and end on
+  the same two lines.
+  The scroll still reaches in: `fxRef` is called every frame of the journey
+  with its progress, and the landing answers by **shrinking the mark**
+  (`MARK_SHRINK`) so it reads as receding rather than as sliding away.
+  Three elements are scaled rather than one — the reel's canvas is behind
+  the plate, the tint is over the reel, and the mark is the hole in the
+  plate — but all three are centred on the same point, so one `scale` about
+  each centre keeps them in register. (That register is what `blend-test`
+  checks, and the only way to prove it is to diff two clipped screenshots.)
+  It sits over **`IntroCube.tsx`** — the sizzle reel (HLS via
   `lib/hlsVideo.ts`) flat and cropped exactly as CSS `cover` would: a quad
   covering the clip volume with the crop done in texture coordinates, so
   there is no camera to pull back and no letterbox at any shape. It is
@@ -131,12 +195,15 @@ back is the git tag `pre-single-portfolio`**, not a flag.
   with a fragment shader already, so it is done by sampling instead — the
   swirl inverted (rotate the *sample* back and the picture turns forward) and
   the channels taken from either side of the cursor's radial.
-  Hovering **Portfolio** turns that up into the psychedelic warp the
-  portfolio plays behind its own panels: the swirl opens from a patch under
-  the cursor to the whole screen, the split widens, and a travelling ripple
-  rolls through it (`WARP_*`, eased by `WARP_EASE`). Deliberately not
-  `PsychedelicFX` — that samples a finished canvas into a second WebGL
-  context, which here would mean reading the reel back every frame to redraw
+  **Hovering any link in the bar** turns that up into the psychedelic warp
+  the portfolio plays behind its own panels: the swirl opens from a patch
+  under the cursor to the whole screen, the split widens, and a travelling
+  ripple rolls through it (`WARP_*`, eased by `WARP_EASE`). It used to hang
+  on the gate's "Portfolio" pill, which was the way in; `PortfolioApp` now
+  passes `warp={!isTouch && navHover && !atWork}`, the same hover that
+  drives `PsychedelicFX` once you are at the work. Deliberately not
+  `PsychedelicFX` here — that samples a finished canvas into a second WebGL
+  context, which would mean reading the reel back every frame to redraw
   it. Every warp multiplier is 1 at rest, so the resting picture is exactly
   what it was. The shader's constants are interpolated into the GLSL template
   literal, so they are `${X.toFixed(3)}` in the source, not bare names.
@@ -148,12 +215,125 @@ back is the git tag `pre-single-portfolio`**, not a flag.
   of that, and the sway that answered the agent's typing (`DOME_STIR`, and
   the per-character `talking` state in `AgentIntro` that fed it), came out
   with it.
-  Replacing a Gumlet asset in place regenerated only its
-  DASH output, leaving the HLS ladder on the old video — upload a new asset
-  and swap the id instead. The way-in button is `MagneticPill.tsx`,
-  which leans it toward the cursor on a rAF lerp — gated on `(pointer: fine)
-  and (hover: hover)`, not on touch points, so an iPad with a trackpad keeps
-  it.
+  Replacing a Gumlet asset in place regenerated only its DASH output,
+  leaving the HLS ladder on the old video — upload a new asset and swap the
+  id instead. The way-in button used to lean toward the cursor on a rAF lerp
+  (`MagneticPill.tsx`); the pill lives in the bar now, the lean is
+  `lib/magnetic.ts`, and that file is gone.
+- **`components/SiteNav.tsx`** — the site's one navbar, and the only thing
+  that moves the page. It rests in the landing's bottom band, rides up with
+  it and docks at the top of the window over the work; `PortfolioApp`'s page
+  loop writes its `translateY` imperatively, which is why it takes an
+  `outerRef` rather than a number. Its own height is **measured** back out
+  (`onHeight`), because the page's whole travel is defined by it.
+  There used to be two navs — a row of links at the bottom of the landing
+  gate and a brand block at the top of the portfolio rail, each with its own
+  copy of Work Reel / Resume / Contact. Two sets of sizes, two hover
+  behaviours, two chances to disagree. Nothing is handed over now, so
+  nothing can drift.
+  `stuck` is the only difference between the bar's two states, and it
+  changes three things: a white backing and a hairline under it (over the
+  landing it stands on the white plate and needs neither), what the **pill**
+  says and does, and — because the row is `justify-between` — where
+  everything else sits.
+  **The pill is the site's one journey.** On the landing it reads Portfolio
+  and is the only way down; at the work the same pill becomes
+  `Tags / 27 shown` and opens the filter panel. One control that
+  changes its mind, not two that swap, so the stroke around it never blinks
+  and the row never reflows from nothing. Its **width is measured**: both
+  labels are laid out hidden at the real type size and read back, because an
+  element with `width: auto` cannot transition between two labels — it jumps,
+  and takes the three links beside it with it. The labels cross-fade stacked
+  on each other, and the inactive one is `visibility: hidden` as well as
+  transparent, or the button reads as "PortfolioTags / 27 shown" to
+  anything that asks for its text. (Which is also how to check it:
+  `textContent` does not respect `visibility`, so only `innerText` answers
+  what the pill is showing.)
+  Beside it, and only while a tag is on, a circular **reset X** whose own
+  width eases from nothing. There is **no gap** between the two: the glyph
+  already sits well inside its own circle, and a margin on top of that read
+  as the X drifting off. Clipping alone leaves a control clickable, so it
+  also drops its `pointer-events`. It is the pill's clothes exactly — same
+  type size, same `0.45em` of padding, same invert on hover — and **no
+  stroke**. It had one, matched to the pill's at full strength (a lighter one
+  read as *disabled* beside a black one), and the real answer was that a
+  second ring beside the pill's read as a second control of the same kind,
+  when it is the pill's own undo. The
+  size is the pill's own height, **measured** (`pillH`) and given to both
+  of its sides. Matching paddings around a matching line box came first and
+  is a pixel out the moment the two differ in anything that adds to a box —
+  which they do, since the pill has a 1px stroke and this has none.
+  `aspect-square` against a stretched height came after it and is worse:
+  see the gotchas.
+  **Over an open project the pill and its reset fade out entirely**
+  (`pillGone`). Their space is kept, since the bar's height is what the
+  page is measured from; on a phone the lockup and hamburger drop by half
+  the vacated line (`rowDrop`) to sit centred in the bar.
+  **Everything in the bar fires the hover warp** (`onLinkHover`): the
+  lockup, the pill, the reset X and the three links.
+  **All four controls lean toward the cursor** (`useMagnetic`, one per
+  control): the pill and each of Work Reel / Resume / Contact. It is a rAF
+  lerp rather than a CSS transition, because a transition chases a value the
+  pointer has already left behind and arrives late by exactly its own
+  duration. It writes nothing but `transform`, subtracts its own
+  displacement before measuring so the pull is to the element's resting
+  place rather than to wherever it has crept, and is off for coarse pointers
+  and under reduced motion.
+  **The row is five children, not three groups.** `justify-between` then puts
+  an equal gap between every one of them rather than bunching Work Reel /
+  Resume / Contact into a block at the right; `quiet` is a fragment, so its
+  three buttons land in the row directly. The lockup is the first child and
+  so flush against the left gutter, which is the one thing in the bar that
+  must not move — the landing's weather row starts on that same line.
+  A phone keeps the lockup and a two-bar hamburger on the first line and
+  puts the **pill on a line of its own underneath** — not behind the
+  hamburger, because on the landing it is the only way to the work and the
+  way in does not belong under a menu. The lockup holds the width of
+  "Creative Director" and a 390px line inside these gutters cannot carry
+  both. Both are **centred on the window**, on one axis, so the two read as
+  a stacked block; the hamburger is taken out of the flow to let them be,
+  since `justify-between` put the mark wherever the burger's width happened
+  to leave it.
+  **What is centred is the mark and the *name*, not the box the wheel
+  reserves.** `NameWheel` holds the wider word's room so the row doesn't
+  breathe as the name rolls over to the role, with both words flush left
+  inside it — which on a centred lockup put "Andy Weitzel", the word on
+  screen most of the time, half that slack to the left of the pill beneath
+  it. The wheel reports the slack (`onSlack`, measured with a Range over the
+  words already on it — a hidden copy of them would be the same two strings
+  kept in step by hand, and would hang past the gutter) and the phone's
+  lockup takes it out of the layout with a **negative right margin**. The
+  wheel keeps its width, so the role word is never clipped and the gap
+  between mark and word never moves; it simply stops *claiming* that width,
+  and `justify-center` centres what is left. Deliberately not
+  `text-align: center`, which would centre each word in the reserved box and
+  so make that gap breathe instead.
+  That shift carries the *role* word right with it, and it is the wider of
+  the two, so it is **capped at the room the row actually has** — measured
+  against the menu's bars rather than computed from a restated gutter.
+  Without the cap the tail of "Creative Director" touches the bars at 340px,
+  and would do the same at any width if a reader's own type is scaled up.
+  The bars are `items-end` for the same reason and on its own merits: 20px
+  of ink in a 36px hit box sat 8px inside the gutter every other edge on the
+  phone lands on.
+  **The phone's menu is the bar opening to the full height of the window**,
+  and it opens **upwards on the landing and downwards over the work**
+  (`data-navmenu`). It grows into whatever the bar is standing in front of,
+  and the bar is at the bottom of the landing and at the top of the work —
+  a panel that always dropped would, on the landing, open off the bottom of
+  the window. The direction is **held from the moment it opens**
+  (`menuDown`): the pill and the logo both close the menu as they start the
+  journey, and reading `stuck` live would flip the panel mid-close. One element either way: `bottom: 100%` and `top: 100%` are a
+  line apart, which is why it is absolute against the nav rather than a
+  sibling in flow. How far it can open is **measured from the bar's own
+  rect** when it opens, not computed as window-less-bar: on the landing the
+  bar rests inside the landing's bottom band with air under it, so the room
+  above it is less than that. The links inside are set at the **wordmark's**
+  size and centred — the menu is the whole screen while it is open, and the
+  size a quiet link takes in a row leaves three small words adrift in a
+  white field — and the list is held at its full height against the bar's
+  own edge so the panel uncovers it rather than sliding it half the window. `data-navrow` marks the row that carries the gutters; the bar's
+  actual first child is the hidden block the two labels are measured in.
 - **`components/WeatherPanel.tsx`** — the landing's dateline and weather, as
   small data graphics rather than a sentence. One row across the window
   from `md` up: where the visitor is and their local time, then conditions,
@@ -165,57 +345,81 @@ back is the git tag `pre-single-portfolio`**, not a flag.
   of its width empty and that emptiness opened as a gap between it and the
   day before it. Flex rather than a grid of named columns because every
   reading is conditional, and a column count leaves empty columns at the
-  end of the row whenever one of them is missing. The forecast is one cell
-  on a phone and `display: contents` from `md`, so its three days become
-  items of their own — which is why the rule in front of them lives on the
-  first day, and the last day is the one cell with no rule, so nothing is
-  stranded when it moves right. Dark type: the gate is a white plate now,
+  end of the row whenever one of them is missing. The forecast's wrapper is
+  `display: contents` from `md`, so its three days become items of their
+  own — which is why the rule in front of them lives on the first day, and
+  the last day is the one cell with no rule, so nothing is stranded when it
+  moves right. **A phone gets only the first four cells, on one line**
+  (place and time, conditions, high/low, rain); wind and the forecast are
+  hidden below `md`, and the place name is the one value allowed to
+  truncate. Dark type: the gate is a white plate now,
   and this is used nowhere else.
   Measuring it: `flex-1` grows the *content* box, and these cells carry
   different padding (a rule one side, a gap the other), so their border
   boxes differ by the padding even when the share is identical — compare
   content widths or the row looks lopsided when it isn't.
 - **`components/Cursor.tsx`** — custom cursor for fine pointers (ring + dot,
-  `mix-blend-mode: difference`), states via classes: link / drag / teaser
+  `mix-blend-mode: difference`), states via classes: link / drag / slide (drawn small over a project slide,
+  so its hint pill can sit close) / teaser
   (`body.cursor-teaser`, set by the gallery tooltip, whose "View … Project"
   pill rides beside the ring). Native cursor hidden except over text fields.
 - **`components/LogoMark.tsx`** — the AW monogram: stripes sliding through a
   parallelogram clip (`.logo-slide` in globals.css). The slide is exactly five
   stripes (312.9721 units), so the last frame equals the first and the loop is
-  seamless — keep that if the art changes. There are three on the site and
-  all three animate: the big one in the landing's plate, the small one
-  signing the landing's bottom row, and the rail's. It briefly took a `still`
-  prop, for the field the old slide-in uncovered; that field and its one
-  caller went together.
+  seamless — keep that if the art changes. There are two on the site and both
+  animate: the big one knocked out of the landing's plate, and the small one
+  in the navbar's lockup — which is also the way back to the landing, so it
+  is the same mark in both of its states. It briefly took a `still` prop, for
+  the field the old slide-in uncovered; that field and its one caller went
+  together.
 - **`components/FilterPanel.tsx`** — what takes the rail's place while the
-  filters are up: the tags as pills, with a back arrow at the left of the
-  header and Reset at the right. An arrow rather than a close X or an
+  gallery is in grid form: the tags as pills, with a back arrow at the left of
+  the header and Reset at the right. An arrow rather than a close X or an
   "Apply": nothing here is staged — the grid reflows under the panel as each
   pill is touched — so "Apply" would promise a step that has already
   happened, and an X reads as "discard" when the tags in fact stay on. The
   arrow only says where it goes, and it is the same arrow the open project
   uses to return to the gallery.
+  **White**, like the rail it slides over. It was the one dark surface left —
+  a tool laid over the work rather than part of it — and that reading cost
+  more than it bought: a black slab arriving over a white column reads as a
+  modal, when what has happened is that the rail changed what it is showing.
+  An *on* tag is still the inversion of an off one, just the other way up.
   In portrait the tags take the quiet row's size exactly, not a notch above
   it — they are a list to scan, not controls to aim at, and since the padding
   is derived from the type every pill narrows with it, which is what fits a
   dozen of them on a phone.
   The menu lays it out (pill sizes and left padding are passed in) because
   the two panels occupy the same rectangle half a second apart and anything
-  measured twice drifts. The tag area shrinks and scrolls (`min-h-0`) rather
-  than growing, so the two buttons sit under the last pill on a rail with
-  room and stay on screen on a phone, where a dozen-odd tags do not fit;
-  pushed off the bottom is where they were when the row simply wrapped.
-  `data-filter-scroll` marks that scroller — the window swallows wheels *and*
-  pointer-downs to drive the gallery, so both handlers have to be told where
-  one belongs to the page. Escape closes the panel too.
-- **`components/Pill.tsx`** — the rail's pill button, shared by the menu and
-  the filter panel for the same reason.
-- The rail's list rows are `02` then the title, and the step between them is
-  three things, not one: the row's own gap, the index span's fixed width
-  (wide enough for two digits and no wider — it was 1.4em, which left most
-  of a figure of air after the number), and the title's `px-2`, which is
-  there for the active pill and cannot come out. Measure the gap glyph to
-  glyph; the boxes say nothing useful.
+  measured twice drifts. The header is outside the scroll, and the tag area
+  shrinks and scrolls (`min-h-0`) rather than growing: with the two controls
+  at the end of the tag row, which is where they started, a dozen-odd tags
+  pushed them off the bottom of every phone — measured at 892px in an 844px
+  window. `data-filter-scroll` marks that scroller — the window swallows
+  wheels *and* pointer-downs to drive the gallery, so both handlers have to
+  be told where one belongs to the page. Escape closes the panel too.
+- **`components/Pill.tsx`** — the tag pill, used by the filter panel. The
+  menu's own pills went with its brand block, which is why it is a component
+  at all; this is its one caller. Black on white, and an active tag is the
+  inversion of an inactive one.
+- The rail's list rows are `02` then the title, and the index is stated in the
+  title's own `em` so it tracks the row as the row grows, rather than being a
+  second size to keep in step. Its width is wide enough for two digits and no
+  wider — it was 1.4em, which left most of a figure of air after the number —
+  and because the span is set at 0.62em, that width is quoted in *its* em
+  (1.53em) rather than the title's. Measure the gap glyph to glyph; the boxes
+  say nothing useful.
+- **`lib/rail.ts`** — the left rail's width, and the breathing room it gets on
+  a wide display. The rail is a flat quarter of the window
+  (`RAIL_FRACTION`), which reads fine on a laptop and badly past about
+  1500px, where the content ends up pinned into the corner beside a very wide
+  gallery. From `WIDE_MIN` to `WIDE_FULL` the rail claims up to 88px more
+  width and spends **all** of it on a left inset, so the content column keeps
+  exactly the width it had at a flat quarter and simply sits further in; the
+  chevrons pull further from the rail's right edge and the list's type grows
+  on the same ramp. Ramped rather than switched at a breakpoint because the
+  rail's width sets the canvas width, and a step change would reallocate the
+  drawing buffer and jump the teaser mid-resize.
 - **`components/Gallery.tsx`** — the R3F `<Canvas>` scene: infinite-scrolling
   image planes with bend distortion, additive-blended RGB shift, and a cursor
   swirl/chroma effect (desktop only; its numbers live in `lib/pointerFx.ts`,
@@ -241,10 +445,95 @@ back is the git tag `pre-single-portfolio`**, not a flag.
   canvas near square it, not the aspect, is what binds. The gap doubles as
   the side margin so the gutter reads the same both ways. Portrait is the
   canvas itself — its cross axis is the short one, and filling it would make
-  a teaser more upright rather than less. The open/close animation lerps
-  `restSize` to the full canvas on both axes, and the resting value React
-  writes drops to the canvas as soon as `opened` flips — an open project
-  fills the window exactly.
+  a teaser more upright rather than less. **There is one resting size,
+  open or closed.** An open project used to blow the active teaser up to fill
+  the canvas and push its neighbours off the ends; it doesn't any more —
+  opening shrinks the *canvas* instead, to a column down the left of the
+  project, and the teasers keep exactly the sizing they have at rest. So a
+  200px column shows a 200px teaser with as many of its neighbours above and
+  below as fit, which is the whole point of it: the strip along the bottom of
+  the project is gone, and this is what replaces it.
+  **Each teaser in that column is named.** The titles are DOM
+  (`GridLabels`), the same layer the grid's are, and the column *replaces*
+  the strip's gap rather than adding to it: once every teaser carries a
+  title, the gap is `COLUMN_LABEL_BAND + COLUMN_AIR` — the type plus a little
+  air — not the strip's own 36px of nothing plus all of that. The type is set
+  at the grid's own floor (15px). It started at 11, reasoning that every
+  pixel here is a pixel of the picture above it, which had the trade
+  backwards: a name nobody can read is not worth the room it takes at any
+  size, and while a project is open these are the only titles on screen. Added, the
+  column lost a teaser and a half to its own labels; this way the titles take
+  the air that was already there and five teasers still fit. They fade in
+  over the last third of the open move (`anim.t > 0.62`), so the labels
+  arrive once the column is a column rather than travelling with it.
+  **The column answers the hand, and says which project is open.** Both only
+  in the resting column (`inColumnForm` — landscape, open, and not on the way
+  anywhere; mid-move the teasers are travelling and changing size already,
+  and a second thing moving them reads as a wobble). A hovered teaser swells
+  by `COLUMN_HOVER_GROW` on a per-item ease (`COLUMN_HOVER_EASE`); the hover
+  test is its own (`colMouse`) rather than the gallery's `mouseOn`, which is
+  deliberately false while a project is open. And each teaser's picture lifts
+  inside its own frame as the column scrolls (`COLUMN_PARALLAX`, a *tiny*
+  lift — the room comes out of the crop, see `applyCover`).
+  **The open project's teaser is marked by a black triangle at the very left
+  of the window** (`COLUMN_MARK_W` / `COLUMN_MARK_H`), pointing at it, drawn
+  in the DOM by `GridLabels` from what the scene publishes
+  (`GridLabelLayout.mark`) and brought up on the titles' own fade. Two marks
+  came before it and both were wrong the same way — they touched the work.
+  Holding every other teaser back to 0.55 reads as the rest being
+  *unavailable* rather than as this one being where you are, and it dims a
+  column of photographs that is the only picture on screen beside the
+  project itself; a rule above and below put two lines on the picture's own
+  edges. The triangle is off the pictures altogether, in the margin the
+  column already leaves at the window's edge.
+  It points at **the project that is open**, not at whatever the column is
+  centred on (`openIndex`, which `PortfolioApp` works out from the open
+  slug — not `engine.activeIndex`). The two are the same teaser the moment a
+  project opens and part company the moment the column is scrolled, and the
+  mark names the thing you are reading, which does not change because you
+  looked up the list. So it travels with its teaser, and stands down when
+  that teaser has scrolled out of the column — there is nothing left for it
+  to point at, and an arrow parked at the edge names whatever happens to be
+  there. `mark.on` is cleared every frame and set again by that item, since
+  the placement loop skips anything well off screen and a mark left from
+  the last frame would stick.
+  It is centred on **the teaser and its title together**, not on the
+  picture: the two are one row, and an arrow level with the picture alone
+  points above the thing it names. A title is one line or two depending on
+  the name, so its height is the DOM's to know — the scene publishes which
+  item is marked and `GridLabels` reads the label's own height back. Drawn
+  as borders on a zero-sized box rather than as an SVG or a rotated square:
+  three numbers, no file, and nothing that has to be clipped at the very
+  edge, which is the one place this must not be.
+  **Corners.** Teasers are rounded by a `roundRect` alpha mask in UV space
+  (`makeCornerMask` / `drawCornerMask`, radius `CORNER_RADIUS` in plane px, so
+  it reads large on a 200px column teaser and quiet on a full-width one). Not
+  geometry — the plane's vertices are already spoken for by the bend and the
+  swirl — and not a fragment shader, which would cost the additive channel
+  trick.
+  Two things about it are load-bearing, and both were learned the hard way.
+  **The canvas is one fixed 1024 square that is never resized** — see the
+  gotchas; resizing it per frame is what painted chains of blobs across every
+  teaser. **It is square, with the plane's aspect carried by the radii
+  instead**: the mask is stretched over the plane, so a circular corner has
+  to be drawn as an ellipse (`CORNER_RADIUS / width` across,
+  `CORNER_RADIUS / height` down) that the stretch straightens out. Drawing a
+  round corner and letting the stretch have it gives a 16:9 plane elliptical
+  ones.
+  It is still **redrawn for the size the plane is actually being drawn at**,
+  every frame, which is why it is an object with a draw call rather than a
+  texture built from a prop — `CORNER_MASK_DRIFT` keeps that from being an
+  upload a frame. And it carries no mipmaps (`LinearFilter` both ways): a mip
+  chain rebuilt on every redraw is wasted work and one more thing that can be
+  stale, and the curve is drawn close to the resolution it is shown at by
+  design. The texture object never changes, so nothing re-renders — only its
+  pixels do. `corner-test` measures the curve's radius on both axes, in plane
+  px, by reading the mask's alpha back; judging a corner by eye is how the
+  stale-size bug survived.
+  The canvas clears to **`#F8F8F8`**, and so does the box behind it: the field
+  the teasers sit on is a shade off the white rail beside it, which is what
+  separates the two columns without a rule between them. (The `#000000`
+  backing plane is unrelated and must stay black — see the Theme section.)
   The **grid** the filters put it in is the same planes on a second blend:
   every position, size and texture crop lerps between the strip's and the
   cell's. What drives it is a **clock in milliseconds**, not an eased
@@ -279,75 +568,66 @@ back is the git tag `pre-single-portfolio`**, not a flag.
   none of this layer is in the DOM, and judging a UV crop by eye is how the
   squashed-teaser bug above survived. It is compiled out of production by a
   `process.env.NODE_ENV` guard.
-- **`components/Menu.tsx`** — the DOM nav/menu panel (logo, name, role
-  ticker, then the **Filters** button and its reset, then Reel, Resume and
-  Contact, then the infinite scrolling item list). Filters stands exactly
-  where the Experiential and Branding pills used to; it keeps their size in
-  landscape and on anything `md` or wider, but on a phone held upright it
-  takes the quiet links' size instead — that size was set when two pills
-  carrying the portfolio choice stood here, and as the block's only control,
-  a third larger than the row beneath it, it read as a heading rather than
-  as one of the rail's buttons. The smaller type is also what finally lets
-  the grid icon stay on a 390px phone, where it had always been dropped.
-  It carries the count inside itself: `Filters | <eye> 28 works`, or `Filters |
-  <eye> 16 of 28` once a tag is on. One control rather than a button with a
-  label beside it — how much work is on screen is what anyone who has just
-  touched a tag wants to know, and a number next to a button is read as part
-  of it anyway. The eye carries "showing", so the count can be a bare
-  number. A badge of how many *tags* were selected used to sit on it; that
-  counted the wrong thing, since two tags and six can leave the same grid.
-  On a phone held upright the count shortens to `Filters | <eye> 15/27`: the
-  long form plus a circular reset will not share a line at that width however
-  much else is dropped, and the slash buys back exactly what the wrap costs.
-  Only the filtered form shortens — `27 works` already fits, and the word is
-  what says the bare number counts work rather than tags. The spoken label
-  keeps the long form either way.
-  Beside it, while and only while there is something to clear, a circular X
-  that calls `onResetTags` — a control whose only state is "does nothing" is
-  noise. It is drawn as a square of the *measured* button height rather than
-  stretched: `aspect-square` derives one axis from the other only while that
-  other is auto, and a stretched flex item's height is not. The row wraps, so
-  on a phone — where "Filters | 16 of 28" plus a circle will not share a line
-  however much is dropped — the X falls under the button instead of running
-  out of the rail. The button lights up on what is *applied*, not on whether the panel
-  is open — once the panel is open this whole block has slid away, and the
-  count is the only thing that still has to be readable. It is the one
-  control in the rail with no hover effect: the psychedelic warp and the
-  morph into the grid are started by the same gesture, and the warp paints
-  over the animation it triggered.
-  **Fitting it** is measured, not guessed. The grid icon is dropped first
-  when the label will not fit on one line, since it says what the words do;
-  the reset button's own width is taken off the room before that is judged.
-  Three traps, all of which bit: the room is computed from the
-  window (`brandRoom`) rather than measured off the brand block, because in
-  portrait that block is shrink-to-fit and its width is settled by this
-  button; the children are measured with `getBoundingClientRect`, because the
-  icon is an `<svg>` and SVG elements have no `offsetWidth` at all (the sum
-  came out NaN and the icon vanished everywhere); and the label is held on
-  one line for the measurement, because once it has wrapped its box is
-  narrower, the sum fits, and the icon is kept — the state the wrap was the
-  symptom of. It re-measures on `document.fonts.ready`, since the first pass
-  measures Helvetica and the display face is wider.
-  The logo and the wordmark are indented by the Filters pill's own left
-  padding (`filterPadX`), so the mark, the wordmark and the pill's icon all
-  begin on one line: a mark flush to the rail's edge with the pill's
-  content stepped in under it read as the pill being wrong rather than the
-  mark.
-  (It was briefly up on the logo's own line, right-aligned to the
-  chevrons; that is why `LogoButton` is `block` rather than `inline-block` —
-  an inline box's baseline gap sat anything aligned to the logo's centre
-  three px low, and it is worth keeping.) Opening the filters slides this
-  block out (left in landscape, down in portrait) and `FilterPanel` in from
-  the opposite edge, inside one clipped box; both stay mounted, since the
-  rail's own metrics are measured off the brand box. A quick tap/click
-  on the logo returns to the landing (`returnToLanding` in PortfolioApp);
-  holding it plays the psychedelic effect instead, and a drag does neither.
+- **`components/GridLabels.tsx`** — the project names under the teasers,
+  both in the grid and in the open project's column. DOM, not geometry: the
+  canvas has carried no text since the titles came out of it, and a wrapped,
+  clamped line of type at a dozen pixels is something the browser does for
+  nothing and three.js does with a font payload, a geometry per title and no
+  wrapping at all. `Gallery` publishes where each label goes
+  (`GridLabelLayout`, screen px inside the canvas box) and this reads it on
+  its own rAF, so a title tracks its teaser through the morph, the reflow and
+  the scroll without React re-rendering once. Clamped to two lines, which is
+  exactly what the grid reserves for it, and the leading is the one
+  `Gallery` derives that band from (`GRID_LABEL_LEADING`) so the two cannot
+  disagree about how tall two lines are. Mounted only while there is a grid
+  or an open project, and kept a beat past closing so the labels can go out
+  with the teasers. It also draws the triangle that marks the open project's
+  own teaser in the column, from `GridLabelLayout.mark` — same layer, same
+  rAF, and the layer is named `data-gridlabels` because it no longer holds
+  only titles, and a probe that found it by "every child is a title" stopped
+  finding it the moment the mark moved in.
+- **`components/Menu.tsx`** — the project list, and nothing else: every title
+  in the portfolio, scrolling in lockstep with the teasers beside it, with
+  the active one enlarged at the centre. It used to be a rail with a brand
+  block floating over the top of it — the monogram, the wordmark, a Filters
+  button and Reel / Resume / Contact — and the list running in what was left
+  underneath. All of that is in `SiteNav` now, so the column holds only the
+  work and the list runs the full height of it. The rail is **white**
+  (`bg-white text-black`); the filter panel that slides in over it is the one
+  dark surface left.
+  **The active title is marked by being bigger, not by being inverted.** The
+  highlight it replaces was a white pill behind black type, which on a white
+  column would be invisible and on any column answers the wrong question: it
+  says "this one is selected", when nothing here is selected — the list is a
+  position, and what moves is which title you are at. Size says that, and it
+  says it continuously, so a title grows into the centre and shrinks out of
+  it as the teasers beside it do the same. There is one type size and one
+  scale: `focusSize` is what the centred title is set at and everything else
+  is that divided by `FOCUS_SCALE`. The active row also carries
+  `aria-current="true"`, written imperatively from the frame loop — it is the
+  only machine-readable thing that says which item you are on, now that the
+  pill is gone.
+  The list dissolves at top and bottom through a **mask on the list layer
+  itself**, not gradients laid over it: overlays only hid rows while
+  everything above them was opaque, and anything above the list that fades
+  spends those frames letting the unmasked rows beneath it show. The ramp
+  holds high for most of its length and collapses over the last fifth — a
+  straight ramp left the fourth row out at alpha 0.16 and the fifth at 0.08,
+  invisible on a light page as much as on a dark one.
+  Prev/next chevrons dock at the list's right edge, centred on the active
+  row, and the text column stops short of them by the title's **scaled**
+  width rather than its resting one — the title that matters is the one that
+  would overlap. On a wide display everything anchored to the rail's left
+  edge moves in together and the list's type grows, on the one ramp in
+  `lib/rail.ts`.
+  Opening the filters slides this block out (left in landscape, down in
+  portrait) and `FilterPanel` in from the opposite edge, inside one clipped
+  box; both stay mounted, since the rail's own metrics are measured here and
+  passed in.
   Landscape and portrait are materially different layouts, not just a CSS
-  breakpoint. A phone held upright gives the brand block half a narrow
-  window, which is why its pills were pinned to the list's own type size; the
-  longest label needs less of that half than it was given, so `phoneRoom`
-  spends what a bigger phone has (nothing at 340px, pills half again as large
-  at 430px). Measure against the Filters button before raising it.
+  breakpoint: a phone held upright gives this half a narrow window, so the
+  list's spacing is text-based there while landscape spaces rows so the
+  fade-out radius lands at the region's edges.
 - **`components/PsychedelicFX.tsx`** — a *real* second WebGL context that
   samples the rendered gallery canvas as a texture and distorts it (swirl,
   domain warp, chromatic aberration). Triggered by hovering the logo/pills;
@@ -358,44 +638,120 @@ back is the git tag `pre-single-portfolio`**, not a flag.
   The PDF itself is `public/Andrew-Weitzel-Resume.pdf`, which the panel links
   to — so a new résumé is two changes, the file and the copy, and they are
   meant to say the same thing.
-- **`components/ReelOverlay.tsx`** — "Reel", the pill that leads the row
-  with Resume and Contact in both the landing gate and the menu: the sizzle
-  reel full-screen and flat, the one place on the
-  site it is shown with no shader between it and the viewer. A plain
-  `<video>`, so none of the WebGL texture plumbing applies — only `attachHls`
-  is shared, since how to play a Gumlet stream at all is the same question
-  everywhere. **This and the landing backdrop are two different films**: the
-  gate runs a shorter cut as wallpaper, and this is the full 4m35s reel
-  someone chooses to sit through. Both ids live in `lib/reel.ts`
-  (`REEL_WATCH_EMBED` / `REEL_BACKDROP_EMBED`) — a constant exported from
-  `IntroCube` would drag R3F in behind it — and there is deliberately no
-  shared `REEL_EMBED` name left to grab by accident, which is what a caller
-  reaching for "the reel" used to get. Neither asset has an audio track
-  (every rendition in either manifest is video-only), which is why there is
-  no sound control. It rides
-  `infoOpenRef` in `PortfolioApp` like the info panels, which is what tells
-  the window-level scroll/drag and the hover tooltip to stand down.
-- **`components/project/`** — the full-screen project detail overlay
-  (`ProjectModal`), its image/video slider (`ProjectGallery`), portable-text
-  rendering, multi-column layout, `ScrollHint` — "SCROLL" turned a quarter
-  turn, hanging under the nav column at the right edge on that column's own
-  inset and width (`right-5 w-11`), so the two share a centre line. It used
-  to sit centred on the *left*, which is where the nav was, and it is given a
-  box of its own to rotate inside, or half its length would spread back up
-  into the buttons — and `ProjectStrip` — the looping prev/next
-  teaser strip fixed along the bottom (scroll/drag, recentres after 3s idle).
-  Its thumbs grow on hover, and always where there is no hover to ask with:
-  portrait, or a landscape screen 1200px or taller. A phone held upright gets
-  a taller thumb again (`MAX_H_PHONE`) — the strip is the only picture on
-  screen beside a column of type, and the portrait height read as a row of
-  stamps there. Touch only, so a narrow desktop window still grows on hover.
+- **`components/ReelOverlay.tsx`** — "Work Reel", the link that leads the row
+  with Resume and Contact in the navbar: the sizzle reel full-screen and
+  flat, the one place on the site it is shown with no shader between it and
+  the viewer. A plain `<video>`, so none of the WebGL texture plumbing
+  applies — only `attachHls` is shared, since how to play a Gumlet stream at
+  all is the same question everywhere. **This and the landing's reel are two
+  different films**: the landing runs a shorter cut inside the mark, and this
+  is the full 4m35s reel someone chooses to sit through. Both ids live in
+  `lib/reel.ts` (`REEL_WATCH_EMBED` / `REEL_BACKDROP_EMBED`) — a constant
+  exported from `IntroCube` would drag R3F in behind it — and there is
+  deliberately no shared `REEL_EMBED` name left to grab by accident, which is
+  what a caller reaching for "the reel" used to get. Neither asset has an
+  audio track (every rendition in either manifest is video-only), which is
+  why there is no sound control. It rides `infoOpenRef` in `PortfolioApp`
+  like the info panels, which is what tells the window-level drag and the
+  hover tooltip to stand down.
+- **`.title-type`** (`app/globals.css`) — the open project's own title and
+  every heading down its story: -0.03em of tracking and 0.98 leading, so a
+  line of large type reads as one shape. Near the navbar wordmark's
+  `tracking-tighter` (-0.05em) and deliberately short of it — these are
+  sentences to read rather than a mark to recognise, and at the wordmark's
+  value a title's own words begin to touch. One class rather than a pair of
+  utilities on four headings, because the four have to agree and the `h1`
+  lives in `ProjectModal` while the rest are in `ProjectPortableText`.
+- **`components/project/`** — the project itself, which is not an overlay:
+  `ProjectModal` is the right-hand side of the work's own region, with the
+  teaser column (`teaserColumn` in `PortfolioApp`, about 200px) down its
+  left. Inside it, `ProjectGallery` (the image/video slider),
+  `ProjectPortableText`, `ProjectColumns` (the `columnsContent` groups from
+  Sanity: **1**, 2 or 3 columns, where **1 Column is not a column at all** —
+  it is a second body field, rendered at the sheet's own reading measure
+  (`max-w-[75ch]`) with full-size type and image spacing, so an author can
+  put running copy *after* a group without it inheriting the group's measure
+  or centring. The option is in the shared studio schema
+  (`src/sanity/schemaTypes/columnsContentField.js` in the box-creative
+  repo, which also renders it on box-creative's own site from the same
+  dataset — change the two together or a 1-column group shows there as a
+  two-column grid with an empty cell) and `ScrollHint` — "SCROLL" turned a quarter turn, hanging under
+  the nav row at the right edge on that row's own inset and width
+  (`right-5 w-11`), so the two share a top line. It is given a box of its own
+  (`HINT_HEIGHT`) to rotate inside, or half its length would spread back up
+  into the buttons, and it stands down below `MIN_HEIGHT` (520px), where the
+  window has no room for the column and the hint both.
+  **There is no prev/next strip along the bottom any more.** The teaser
+  column is what replaced it, and the chevrons beside the list are how you
+  move along the portfolio; `ProjectStrip.tsx` is deleted, and its own
+  engine, wrap and recentre-after-idle with it. The way out and the way on
+  are a **row at the top left** of the project's region, against the
+  column's edge — a column down the left of a region that starts 200px in
+  would have run down the middle of the page. Each button expands
+  circle-to-pill on hover through a grid column animating 0fr to 1fr, which
+  (unlike a width transition) tracks the condensed face's real width, so
+  there is no tail of empty pill.
   The sheet scrolls with eased wheel input (`lib/useSmoothScroll.ts`; touch
   and keyboard stay native) and blocks marked `data-reveal` animate in on
   entry (`lib/useReveal.ts`). Closing a project only fades the sheet —
   nothing unmounts, deliberately, so the players survive the gallery's
-  expand — which means a video left running goes on being *heard* over the
-  portfolio behind it. `ProjectGallery` takes `active` and pauses on the way
-  out for that.
+  return to full width — which means a video left running goes on being
+  *heard* over the portfolio behind it. `ProjectGallery` takes `active` and
+  pauses on the way out for that; it also positions its hover hint on
+  `mouseenter` as well as on `mousemove`, because the column slides out from
+  under a stationary cursor and no move event ever follows.
+  That hint is **portalled to `document.body`**, and has to be: it is placed
+  in window coordinates, and `fixed` inside the project resolves against the
+  project, which is itself translated inside the translated work region. It
+  used to subtract the region's offset to compensate, which was right until
+  the sheet started sliding and became the nearer transformed ancestor — at
+  which point the pill sat a teaser column away from the cursor it is meant
+  to ride. `offsetParent` cannot be asked instead: it is specified to return
+  null for a fixed element. Portalling out is the one fix that cannot drift,
+  because nothing is left between the pill and the window.
+- **`lib/magnetic.ts`** — `useMagnetic`: the lean toward the cursor, now on
+  all four of the navbar's controls rather than on one way-in button. A rAF
+  lerp, not a CSS transition — a transition chases a value the pointer has
+  already left and so arrives late by its own duration, which on a pull this
+  small is the whole effect. It writes only `transform`, and subtracts its
+  own displacement before measuring, so the pull is toward the element's
+  resting place rather than toward wherever it has already crept. Off for
+  coarse pointers and under reduced motion.
+- **`lib/useReveal.ts`** — the entrance for `data-reveal` blocks in the open
+  project. **No inset**: anything with any part of it in the window is in.
+  It used to hold back until a block was a tenth of the window clear of the
+  bottom, which existed to keep an entrance from finishing under the fixed
+  prev/next strip; that strip is gone, and the inset only meant something
+  already on screen sat there blank. Rearming (so the next project animates
+  in again) waits `REARM_MS`, which must stay at or above `OPEN_MS`: it used
+  to happen the instant the sheet was hidden, back when the sheet faded, and
+  once the sheet slid off instead every block inside it was visibly blanking
+  out on the way — which read as the project fading even though it wasn't.
+  The reset itself is transitionless (`.reveal-rearm` in globals.css): it is
+  a reset, not an entrance, nothing is on screen to see it, and transitioning
+  a whole sheet's worth of blocks at once measured as a ~180ms frame.
+- **`lib/PageScroll.ts`** — the page's own move: the one journey the site has,
+  from the landing down on to the work and back. Deliberately not the
+  document's scroll (nothing here is a document; both layers are `fixed` and
+  *placed* by this number) and, since 2026-12-02, deliberately **not a scroll
+  at all**. It began as one, and the wheel could not be told apart from the
+  gallery's own: a notch on the landing scrolled the teasers of a gallery
+  nobody had arrived at, and the journey and the list fought over every
+  gesture. So the page answers nothing but the two controls that name where
+  they are going — `end()` (the navbar's Portfolio pill) and `home()` (its
+  logo) — and the wheel belongs to the gallery, always. `input()` and
+  `release()` are gone.
+  That makes it a **tween, not a chase**: a duration (`GLIDE_MS`, 1500ms) and
+  an ease, from wherever it is to wherever it was sent, with the duration
+  taken proportional to the share of the travel left so an interrupted
+  journey back doesn't take as long as the whole one. Cubic in-out, not the
+  quintic the `ScrollEngine` lands on an item with — a quintic is almost flat
+  for its first quarter, which over a journey this long is nearly half a
+  second in which a button that was just pressed appears to have done
+  nothing. `locked` flips the moment the journey is *committed*, not when it
+  arrives: by then the visitor has asked for the work. `setMax` carries the
+  position across a resize as a share of the travel rather than in px, and
+  `jumpToEnd` is a direct link to the work with no journey to watch.
 - **`lib/ScrollEngine.ts`** — single source of truth for scroll position
   (`target`/`current`/`velocity`), shared by the WebGL gallery and the DOM
   menu so they stay locked in sync.
@@ -408,10 +764,11 @@ back is the git tag `pre-single-portfolio`**, not a flag.
   plans one landing curve on to an item. The bound is enforced on `target`
   itself, which is a getter/setter pair for the purpose, because a dozen
   places move it and one of them (the drag in `PortfolioApp`) writes the
-  field directly from outside. `Gallery`, `Menu` and `project/ProjectStrip`
-  each ask `shouldLoop` the same question and drop their own wrap — the
-  gallery's nearest-wrapped-copy placement, the menu's repeated node strip,
-  the strip's `wrap()` — so all three agree about where the ends are. Scrolls land on an item in one motion:
+  field directly from outside. `Gallery` and `Menu` both ask
+  `shouldLoop` the same question and drop their own wrap — the gallery's
+  nearest-wrapped-copy placement and the menu's repeated node strip — so the
+  two agree about where the ends are. (`project/ProjectStrip` was the third
+  asker; it is deleted.) Scrolls land on an item in one motion:
   when input ends it plans a single quintic landing curve from the current
   position *and speed* to the chosen item (zero speed on arrival) — no
   coast-then-snap. Trackpad momentum tails are detected as they start and
@@ -464,7 +821,7 @@ back is the git tag `pre-single-portfolio`**, not a flag.
   `tagCounts` / disabled-pill machinery that an intersection needed went with
   it.
 - **`lib/gridMedia.ts`** — every teaser the grid is showing, playing at once.
-  The strip's `useTeaserVideo` owns one element and swaps its source, which
+  `Gallery`'s own `useTeaserVideo` owns one element and swaps its source, which
   is right for one active teaser and wrong here, so this is a **pool**: a
   fixed few elements assigned to cells and handed back as they scroll out,
   never built per project. What makes it affordable is that a cell is a
@@ -496,16 +853,39 @@ back is the git tag `pre-single-portfolio`**, not a flag.
   `lib/tags.ts`). Gallery `imagesSlide` entries (multi-image uploads) are
   flattened into single slides here, so nothing downstream knows about them.
 - **`lib/routes.ts`** — every URL on the site and the one place that maps
-  between them and app state: `/`, `/work`, `/work/<slug>`, and
-  `?panel=resume|contact|reel` for the three overlays (a query, so an overlay
-  keeps whatever page it was opened over, and back closes it rather than
-  leaving the page). `LEGACY_PATHS` / `legacyRedirect` carry *every* segment
-  the work has lived under — `/experiential`, `/branding` and the
-  `/portfolio` the merge first used — over with a 307: the projects never
-  moved, and a link someone was given should not 404. Add to that list rather
-  than replacing it whenever the path changes again.
-  Also the document titles. No `"use client"`: the route segment reads it on
-  the server.
+  between them and app state. There are two: `/`, and `/<slug>` for an open
+  project, plus `?panel=resume|contact|reel` for the three overlays (a query,
+  so an overlay keeps whatever page it was opened over, and back closes it
+  rather than leaving the page).
+  **The work has no address of its own.** It was `/work`, and that was a
+  page-level URL for something that is not a page: the landing and the
+  gallery are two layers of one screen a viewport apart, and travelling
+  between them loads nothing. So `/` is the site, and the only thing the
+  address still carries is which project is open — which is the one thing
+  anybody links to. `Route` lost its `portfolio` flag with it, because there
+  was nothing left for it to mean.
+  Two costs, accepted on purpose and worth knowing before changing this
+  back: a single unknown segment can no longer be told from a project slug
+  without the dataset, so `/nonsense` opens the gallery instead of 404ing
+  (`/nonsense/more` still 404s); and since the landing and the work share one
+  history entry, Back from the work leaves the site rather than returning to
+  the landing — the navbar's logo is the way up, as it is for every other way
+  of being at the work. `applyRoute` is written to match: a pop to `/` closes
+  whatever is open and leaves the page exactly where it stands, because `/`
+  cannot say which of the two layers you are on.
+  `LEGACY_PATHS` / `legacyRedirect` carry *every* segment the work has lived
+  under — `/experiential`, `/branding`, `/portfolio` and now `/work` — over
+  with a 307, with or without a slug after them: the projects never moved,
+  and a link someone was given should not 404. Add to that list rather than
+  replacing it whenever the path changes again. It doubles as the reservation
+  on those four words, since a project slugged one of them would be shadowed
+  by its own history. Call `legacyRedirect` *before* `routeFromSegments`, or
+  an old one-segment address parses as a slug nothing carries.
+  Also the document titles, and there is one for the whole page: `/` is the
+  site's own title whether the visitor is on the landing or down at the work,
+  because no address tells those apart any more. Only a project titles
+  itself.
+  No `"use client"`: the route segment reads it on the server.
 - **`app/[[...path]]/page.tsx`** — *every* address resolves to this one page
   component, which validates the segments (`notFound()` otherwise, see
   `app/not-found.tsx`) and sets the title and canonical. The app then moves
@@ -515,7 +895,11 @@ back is the git tag `pre-single-portfolio`**, not a flag.
   plus the `page_view` event every in-app move sends (the page never reloads,
   so gtag's own page view only ever fires for the address the visitor arrived
   on, and `page_location` has to be passed explicitly or every move is
-  reported as that first address). Measured directly rather than through a
+  reported as that first address), and `reachedWork`. That last one is an
+  *event*, not a page view, because the work has no address of its own any
+  more: inventing one for the sake of the count would put a URL in the
+  report that nothing can be linked to. It is the one move on the site worth
+  knowing about that leaves no trace in the address bar. Measured directly rather than through a
   Tag Manager container: there is one tag, so a container would only mean the
   switch for analytics lives outside the repo. The old container id is in the
   file's comment if tags ever need adding without a deploy.
@@ -528,53 +912,59 @@ back is the git tag `pre-single-portfolio`**, not a flag.
 
 ## Theme
 
-**The page itself is white** (`html, body` in globals.css, and the
-`themeColor` that matches it). That is the first paint: the app is
-client-only, so until its bundle mounts that rule is the whole page, and it
-used to be near-black — the site opened on a dark field and then turned
-over. `body`'s `color` follows it to black, since it is the default for
-anything that sets none.
+**The whole site is light.** There is no dark chrome left to flip and no
+dark surface anywhere — the rail went white with the restructure and the tag
+panel followed it, so black is type and strokes, and white is ground.
 
-The **menu rail's chrome is dark**: a near-black `main` (`#070707`), black
-rail, white type, white-filled active pills. Everything else is light:
-
-- **the open project** — `components/project/` plus the back / portfolio /
-  prev-next buttons in `PortfolioApp`, which live there but are gated on
-  `opened`. A light sheet with black type;
-- **`InfoModal`** — both panels are black type on an **85% white** backdrop
-  now. The résumé is a white sheet ringed in black; Contact has no
-  background of its own and sits on the backdrop with the psychedelic
-  effect showing faintly through it. They used to be inverted relative to
-  *each other* — white sheet against white type over the effect — which is
-  why the tokens are stated rather than inherited; the pair still moves
-  together, and white type over 85% white is nothing at all;
+- **the page itself** is white (`html, body` in globals.css, and the
+  `themeColor` that matches it). That is the first paint: the app is
+  client-only, so until its bundle mounts that rule is the whole page, and
+  it used to be near-black — the site opened on a dark field and then turned
+  over. `body`'s `color` follows it to black, which is the default for
+  anything that sets none, and now every panel agrees with it;
+- **the landing** — a white plate with black type and a black mark knocked
+  out of it. `WeatherPanel`'s tints came straight across when it flipped
+  (`black/55` there is the `white/55` it was) and it is used nowhere else,
+  so it has no second caller to keep in step;
+- **the rail** (`Menu`) — white, black type, the active title marked by size
+  rather than by a filled pill. The `#070707` `main` it used to sit on is
+  gone;
+- **the teaser field** — `#F8F8F8`, on the canvas's clear colour and on the
+  box behind it alike. A shade off the rail, which is what separates the two
+  columns without a rule between them;
+- **the open project** — `components/project/` plus the back / prev / next
+  row in `PortfolioApp`, which lives there but is gated on `opened`. A white
+  sheet with black type;
+- **`InfoModal`** — both panels are black type on an **85% white** backdrop.
+  The résumé is a white sheet ringed in black; Contact has no background of
+  its own and sits on the backdrop with the psychedelic effect showing
+  faintly through it. They used to be inverted relative to *each other* —
+  white sheet against white type over the effect — which is why the tokens
+  are stated rather than inherited;
+- **`FilterPanel`** and its tag pills — white, black type, an active tag
+  inverted to black-on-white. It was the last dark surface;
+- **the 404** (`app/not-found.tsx`) — white, with one way out. It had two
+  buttons, "Start over" and one to the portfolio, which are the same address
+  now;
 - **`ReelOverlay`** — a white letterbox around the film, with the close
   control a solid black disc and the cross knocked out of it in white. An
   outlined mark there disappeared into whichever frame of the reel was
   behind it, since the picture runs under it on one side.
 
-The landing gate is light too, and since 2026-12-01 it is a **white**
-surface: a white plate with black type and a black mark knocked out of it.
-`WeatherPanel`'s tints came straight across when it flipped —
-`black/55` there is the `white/55` it was — and it is used nowhere else, so
-it has no second caller to keep in step. What is still black is the page
-*behind* the plate, and that is a mechanism, not theme: it is what the
-mark's holes show before the reel arrives (see the gotchas).
-
-Flipping the chrome is a find-and-replace on the Tailwind `*-white` /
-`*-black` utilities plus that hex — but four colours in it are *mechanisms*,
-not theme, and must never be swapped:
+**Five colours in all of this are *mechanisms*, not theme, and must never be
+swapped:**
 
 - the custom cursor's `#fff` ring and dot (`globals.css`) — under
   `mix-blend-mode: difference` white is a full inversion and black a no-op,
   so swapping it makes the cursor disappear;
 - the gallery's `#000000` backing plane — what the additive R/G/B channels
-  sum against, whatever the canvas clears to;
+  sum against, whatever the canvas clears to. Painting it white clips every
+  teaser to flat white (measured: centre pixel 255,255,255);
 - the corner-mask canvas fill — white as an alpha operand, not as a colour;
-- `Menu`'s list `linear-gradient` — a CSS mask, where black/white are alpha.
-
-`body`'s own `color` is the default for anything that sets none, so it tracks
-the chrome (white), not the light panels, which all set their own.
+- `Menu`'s list-layer mask gradient — again alpha, not colour;
+- the **black page behind the landing's plate** — what the mark's holes show
+  before the reel arrives and if it never does (see the gotchas). A white
+  page there leaves the mark invisible rather than filmless.
 
 ## Hard rules (violating these has broken things before)
 
@@ -592,10 +982,13 @@ the chrome (white), not the light panels, which all set their own.
   apart from the hooks in `lib/portfolios.ts`: the route segment needs the
   label to title a page. Anything else both sides need goes there too, not into
   `portfolios.ts`.
-- **Page metadata inherits, so leave `robots` alone.** The root layout sets
-  `noindex, nofollow, nocache` and route metadata sets only a title and a
-  canonical, which means a new route is noindex without anyone remembering
-  to say so. Verified in the served HTML, not assumed.
+- **Page metadata inherits, so leave `robots` alone.** The root layout is
+  the only place it is set — route metadata sets only a title and a
+  canonical — so whatever the layout says is what every URL on the site
+  says, including routes added later. It said `noindex, nofollow, nocache`
+  until the launch and now says `index, follow`. Change it there and in
+  `public/robots.txt` together, and verify it in the served HTML rather
+  than assuming.
 - **Never use `100vh`** for sizing — always `window.innerHeight` via
   `lib/useViewport.ts`. Mobile browser chrome makes `100vh` wrong.
 - **Hooks run unconditionally, before any early return.** This component tree
@@ -633,6 +1026,65 @@ the chrome (white), not the light panels, which all set their own.
   clipped screenshots of a letterform a second apart — if the reel is
   showing through, those pixels change while the white beside them is
   byte-identical.
+- **Never resize a canvas that is backing a live texture.** The teasers'
+  corner mask is a `CanvasTexture`, and its canvas used to be sized to the
+  plane and so *reallocated* every time the planes drifted — which, through
+  an open or a morph into the grid, is most frames. Re-uploading a resized
+  canvas at that rate corrupts it: what it painted was a diagonal chain of
+  pale rounded blobs marching across the face of every teaser and a
+  scalloped fringe around its border, animating in as the grid assembled.
+  It looks exactly like a corner-radius fault and is not — the canvas holds
+  a clean white roundRect at every size, which is measurable: sample its
+  alpha and the interior is 255 everywhere. Nor is it mipmaps; turning those
+  off helps and does not fix it. The fix is one fixed 1024 square canvas
+  that is never resized, with the plane's aspect carried by elliptical
+  corner radii instead, so only the path inside it ever changes. Diagnose
+  this class of thing by setting `material.alphaMap = null` on every mesh
+  from the console: if the marks go, they are the mask, whatever they look
+  like.
+- **A UV corner mask has to be redrawn for the size the plane is actually
+  drawn at.** The teasers' rounded corners are a `roundRect` alpha mask built
+  per aspect — and it used to be built from the resting size React writes, so
+  for the whole length of the open/close move the curve belonged to the size
+  the planes had just *left*. Opening a project stretched a full-width mask
+  down into a 200px column (the radius shrank with it, then jumped when React
+  caught up); closing stretched a 200px mask back up over a full-width plane,
+  a 4x magnification of a curve drawn at 200px, which is what read as a huge,
+  jagged, pixelated corner that then popped back to the right one. The fix is
+  `drawCornerMask` in the frame loop, for the live lerped size, with
+  `CORNER_MASK_DRIFT` keeping it from being an upload every frame. The texture
+  object never changes, so nothing re-renders — only its pixels do.
+- **A transformed ancestor is the containing block for `position: fixed`
+  descendants.** The work's region (`[data-work]`) is placed by a
+  `translateY`, so anything `fixed` inside it — the project's nav row, the
+  scroll hint — resolves its `top`/`left` against *that box*, not the window,
+  and travels with the page. That is wanted here (the controls belong to the
+  project, not to the viewport), but it means a `fixed` element that is
+  meant to stay put must live outside the region: the navbar does, and is
+  written to its own transform instead.
+- **`aspect-square` resolves to zero against a stretched height, and a
+  control clipped to nothing still computes as correct.** The navbar's reset
+  X is a circle of the pill's height. Stretching it to the flex line and
+  letting `aspect-square` take the width from that looks exactly right and
+  is not: a flex item's widths are resolved before `stretch` gives it a
+  height, so the ratio has nothing to work from. The button measured a
+  perfect 53.8 square — and its own wrapper, whose width came from the same
+  dead end, clipped it away to nothing, so the control was invisible while
+  every computed style said it was there. A probe that measures the control
+  and not the box around it will agree with the bug. The size is measured
+  off the pill instead (`pillH`), which is also how its width is done.
+- **Tailwind's `width: auto` cannot transition, so a label that changes has
+  to be measured.** The navbar's one pill reads Portfolio on the landing and
+  `Tags / 27 shown` at the work; with an auto width it jumped between
+  them and took the three links beside it along. Both labels are laid out
+  hidden at the real type size and read back (`pillW` in `SiteNav`), and the
+  button's width is set from whichever is current. Two things that bit while
+  doing it: an `opacity: 0` label still contributes to `innerText`, so the
+  inactive one needs a transitioned `visibility: hidden` as well or the
+  button announces "PortfolioTags / 27 shown"; and a control clipped to
+  zero width is still clickable, so the reset X's wrapper drops its
+  `pointer-events` too. Re-measure on `document.fonts.ready` — the first pass
+  measures the fallback face.
 - **Shaders live in JS template literals** — a backtick in a GLSL comment ends
   the string and breaks the build. Write names in comments without them.
 - **Tailwind's `scale-*`/`rotate-*` set the standalone `scale`/`rotate`
@@ -688,6 +1140,22 @@ the chrome (white), not the light panels, which all set their own.
   black backing immediately before its own channels would occlude instead of
   summing, but every backing shares a depth and a renderOrder, so that is a
   change to the open/close animation as much as to this.
+- **The open/close hand-over has to be asked of the numbers, not of the
+  clock.** Plane size and pitch are React's at rest and the frame loop's
+  while anything moves them, and the switch used to be `anim.animating`.
+  That is one frame too early in both directions: `opened` commits on the
+  move's *first* frame, so React's sizes belong to the destination for the
+  whole of it — and the move ends on a timer, so for the two frames between
+  the last eased frame and React's commit neither side was in charge. The
+  loop had stopped writing scale, so the planes kept the full size it last
+  wrote, while the pitch fell back to React's stale column spacing of about
+  a fifth of that: five teasers landed in one rectangle, and five additive
+  teasers sum to pure white. That was the flash on every close — measured,
+  not guessed (`flash-test` reads the canvas's centre pixel and counts the
+  lit planes covering it, every frame, through an open and a close). The fix
+  is `stale` / `liveLayout` in `Gallery`: the loop stays in charge until what
+  React has committed agrees with the live resting size, which it does at
+  rest in either form and in both directions.
 - **A transparent source renders as a black teaser.** The gallery sums
   additively-blended R/G/B planes over the opaque black backing, so wherever
   an image is transparent the channels add nothing and the backing is what
@@ -696,7 +1164,10 @@ the chrome (white), not the light panels, which all set their own.
   channels sum *on top of* it and every teaser clips to flat white (measured:
   centre pixel 255,255,255). `overWhite` in `lib/textures.ts` puts the ground
   under the artwork before the texture reaches the GPU instead, for both
-  thumbnails and cycled stills.
+  thumbnails and cycled stills. That file's `applyCover` also takes the
+  column's parallax `lift`: the room for it is taken out of the cover crop
+  (`PARALLAX_ROOM`) rather than by moving the plane, so a picture that lifts
+  inside its frame still fills it at both extremes.
 - **Swapping a map between an image and a `VideoTexture` needs the material
   rebuilt.** three picks the sRGB decode with a shader define
   (`DECODE_VIDEO_TEXTURE`) baked in at program-compile time; changing `map` on

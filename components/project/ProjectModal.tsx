@@ -17,51 +17,42 @@ export interface ActiveProject {
 interface ProjectModalProps {
   project: ActiveProject | null;
   opened: boolean;
-  /**
-   * True once the teaser has finished expanding to full screen. The sheet
-   * waits for it, so the content is never laid over a still-growing teaser.
-   * Already true when navigating between projects with the sheet open — that
-   * moves the engine, not the canvas — so `revealDelay` governs there.
-   */
-  expandDone: boolean;
+  /** The region's height — the window less the navbar. */
   height: number;
-  // Floor on how long the sheet stays hidden, which is what paces the
-  // fade-out/fade-in when switching projects without closing.
-  revealDelay?: number;
 }
 
-// The whole nav — back, then prev/next — is one `fixed` column at the top
-// right, at z-50, and this sheet scrolls underneath it. Copy is inset far
-// enough to never pass beneath it, measured against the pills at their widest
-// (hovered, with their labels out). The inset stays symmetrical: the left
-// edge no longer has a column to clear, but a sheet indented on one side only
-// reads as a mistake rather than as a margin.
-const GUTTER = "px-6 md:px-40";
-// At md+ the gutter above clears the nav column, so the title can sit at the
-// nav's own inset (top-5) and align with it. Below md it can't — a phone has
-// no room for both — so there the title drops below the column's full height
-// (top-5 + three buttons and their gaps ≈ 168px) instead.
-const HEADER_TOP = "pt-40 md:pt-5";
-// Beat between the teaser arriving at full screen and the sheet fading up, so
-// the two read as separate moments rather than one continuous crossfade.
-const POST_EXPAND_MS = 340;
+// The nav — back, then prev/next — is a row at the top left of this region,
+// and the hint is at the top right. The copy clears both by starting below
+// them rather than by being inset past them, which is what the old gutter
+// did when the nav was a tall column down one edge.
+const GUTTER = "px-6 md:px-12 lg:px-20 xl:px-28";
+const HEADER_TOP = "pt-24";
 
+/**
+ * The project, filling everything to the right of the teaser column.
+ *
+ * It does not arrive and it does not leave. It is simply *there*, behind the
+ * gallery and the list, and opening a project is the gallery narrowing to a
+ * column and the list sliding away — which uncovers it. That is why there is
+ * no fade here and nothing waits on a transition: the content is laid out
+ * and loading from the click, so what slides back is already the project.
+ *
+ * It used to be a sheet that faded up over a full-screen teaser, through a
+ * frosted scrim, once the teaser had finished growing. The scrim existed to
+ * make type readable over a picture; there is no picture under it now.
+ */
 export default function ProjectModal({
   project,
   opened,
-  expandDone,
   height,
-  revealDelay = 400,
 }: ProjectModalProps) {
   const content = useProject(project?.slug ?? null);
-  const [waited, setWaited] = useState(false);
-  // The gallery's expanded view is a fixed overlay rendered inside this sheet,
-  // so it can only cover the project nav (z-50) if the sheet itself outranks
-  // it. Reset on close so a project opened later starts normally.
+  // The slider's expanded view covers this region, so it has to outrank the
+  // teaser column and the list beside it. Reset on close so a project opened
+  // later starts normally.
   const [galleryExpanded, setGalleryExpanded] = useState(false);
   const galleryExpandedRef = useRef(false);
   galleryExpandedRef.current = galleryExpanded;
-  const [settled, setSettled] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
 
@@ -70,140 +61,117 @@ export default function ProjectModal({
   // container only exists once there is one (see the early return below).
   const smooth = useSmoothScroll(scrollRef, !!project, galleryExpandedRef);
 
-  // Reveal after the full-screen open transition; hide immediately on close.
-  // On prev/next navigation (project change while open) this also fades the
-  // sheet out first — the WebGL teaser slides behind it — then fades back in.
+  // Back to the top for each project, and shut the slider behind a close.
   useEffect(() => {
     if (opened && project) {
-      setWaited(false);
       smooth.current.jumpTo(0);
-      const t = setTimeout(() => setWaited(true), revealDelay);
-      return () => clearTimeout(t);
-    }
-    setWaited(false);
-    setGalleryExpanded(false);
-  }, [opened, project, revealDelay]);
-
-  // Let the full-screen teaser sit for a moment before the sheet arrives over
-  // it. Keyed on `project` too, so prev/next navigation gets the same pacing.
-  useEffect(() => {
-    if (!opened || !expandDone) {
-      setSettled(false);
       return;
     }
-    const t = setTimeout(() => setSettled(true), POST_EXPAND_MS);
-    return () => clearTimeout(t);
-  }, [opened, expandDone, project]);
+    setGalleryExpanded(false);
+  }, [opened, project, smooth]);
 
-  // Both gates: the minimum beat, and the teaser having arrived at full screen
-  // and then held there.
-  const revealed = waited && settled;
+  // Each block animates in as it scrolls into view; closing rearms them for
+  // the next project.
+  useReveal(scrollRef, opened);
 
-  // Each block animates in as it scrolls into view; hiding the sheet (close,
-  // prev/next) rearms them for the next project.
-  useReveal(scrollRef, revealed);
-
-  // Take keyboard focus as the sheet appears, so Page Down / Space / arrows
-  // scroll it straight away rather than only after a click inside it.
+  // Take keyboard focus as the project is uncovered, so Page Down / Space /
+  // arrows scroll it straight away rather than only after a click inside it.
   useEffect(() => {
-    if (revealed) scrollRef.current?.focus({ preventScroll: true });
-  }, [revealed]);
+    if (opened) scrollRef.current?.focus({ preventScroll: true });
+  }, [opened, project]);
 
   if (!project) return null;
 
   return (
     <div
-      ref={scrollRef}
-      tabIndex={-1}
-      className={`fixed inset-0 overflow-y-auto overscroll-contain outline-none ${
-        galleryExpanded ? "z-[60]" : "z-40"
-      }`}
-      style={
-        {
-          opacity: revealed ? 1 : 0,
-          pointerEvents: revealed ? "auto" : "none",
-          transition: "opacity 0.32s ease",
-          // Cap for images in the body and columns (ProjectPortableText).
-          "--body-img-max": `${Math.round(height * 0.9)}px`,
-        } as React.CSSProperties
-      }
+      className="absolute inset-0 bg-white"
+      style={{
+        // Covered by the gallery and the list while nothing is open, so it
+        // must not answer a pointer that is aimed at them.
+        pointerEvents: opened ? "auto" : "none",
+        zIndex: galleryExpanded ? 30 : undefined,
+      }}
     >
-      {/* Frosted scrim over the full-screen WebGL teaser. Deliberately `fixed`
-          rather than a background on the sheet itself: the blur then rasterises
-          once against a backdrop that never moves, instead of being recomputed
-          for the whole sheet on every scroll frame. */}
       <div
-        aria-hidden
-        className="pointer-events-none fixed inset-0 bg-white/60 backdrop-blur-[25px]"
-      />
-
-      {/* Content rides above the scrim. Base copy steps up at >=768px and again
-          at >=1280px — the condensed face sets small for its size — while
-          headings keep their own explicit sizes. Bottom padding clears the
-          prev/next teaser strip fixed along the bottom of the window. Its
-          floor is the measured window height, not min-h-screen — that
-          resolves to 100vh, which is the large viewport and so overshoots
-          whenever mobile chrome is showing. */}
-      <div
-        ref={contentRef}
-        className="relative pb-56 text-lg text-black md:text-xl xl:text-[22px]"
-        style={{ minHeight: height }}
+        ref={scrollRef}
+        tabIndex={-1}
+        className="absolute inset-0 overflow-y-auto overscroll-contain outline-none"
+        style={
+          {
+            // Cap for images in the body and columns (ProjectPortableText).
+            "--body-img-max": `${Math.round(height * 0.9)}px`,
+          } as React.CSSProperties
+        }
       >
-        <header
-          className={`mx-auto max-w-8xl text-center ${HEADER_TOP} ${GUTTER}`}
+        {/* Base copy steps up at >=768px and again at >=1280px — the condensed
+          face sets small for its size — while headings keep their own
+          explicit sizes. The floor is the measured region height, not
+          min-h-screen: that resolves to 100vh, which is the large viewport
+          and so overshoots whenever mobile chrome is showing. */}
+        <div
+          ref={contentRef}
+          className="relative pb-32 text-lg text-black md:text-xl xl:text-[22px]"
+          style={{ minHeight: height }}
         >
-          <h1 data-reveal className="text-3xl text-black md:text-5xl">{project.title}</h1>
-        </header>
+          <header
+            className={`mx-auto max-w-8xl text-center ${HEADER_TOP} ${GUTTER}`}
+          >
+            <h1 data-reveal className="title-type text-3xl text-black md:text-5xl">
+              {project.title}
+            </h1>
+          </header>
 
-        {!content ? (
-          <div className={`py-10 ${GUTTER}`}>
-            <p className="mx-auto max-w-[75ch] text-black/40">Loading…</p>
-          </div>
-        ) : (
-          <div className="pt-6">
-            {/* No width cap: the slider runs as wide as the gutter allows. */}
-            {content.gallery?.length ? (
-              <div data-reveal className={`mx-auto mb-14 ${GUTTER}`}>
-                <ProjectGallery
-                  images={content.gallery}
-                  height={height}
-                  active={opened}
-                  onExpandedChange={setGalleryExpanded}
-                />
-              </div>
-            ) : null}
+          {!content ? (
+            <div className={`py-10 ${GUTTER}`}>
+              <p className="mx-auto max-w-[75ch] text-center text-black/40">Loading…</p>
+            </div>
+          ) : (
+            <div className="pt-6">
+              {/* No width cap: the slider runs as wide as the gutter allows. */}
+              {content.gallery?.length ? (
+                <div data-reveal className={`mx-auto mb-14 ${GUTTER}`}>
+                  <ProjectGallery
+                    images={content.gallery}
+                    height={height}
+                    active={opened}
+                    onExpandedChange={setGalleryExpanded}
+                  />
+                </div>
+              ) : null}
 
-            {/* Running text keeps a reading measure rather than the sheet's
+              {/* Running text keeps a reading measure rather than the sheet's
                 full width. Stated in ch so the line length follows the font
                 size instead of the display; the media above and the columns
                 below still take the width they're given. */}
-            {content.body && (
-              // Two elements, two jobs: the outer keeps the gutter that clears
-              // the fixed nav columns, the inner carries the measure. Putting
-              // both on one element subtracts the gutter *from* the measure,
-              // which left the copy at barely half its intended line length.
-              <div className={`mx-auto mt-4 ${GUTTER}`}>
-                <div className="mx-auto max-w-[75ch]">
-                  <ProjectPortableText value={content.body} />
+              {content.body && (
+                // Two elements, two jobs: the outer keeps the gutter that clears
+                // the fixed nav columns, the inner carries the measure. Putting
+                // both on one element subtracts the gutter *from* the measure,
+                // which left the copy at barely half its intended line length.
+                <div className={`mx-auto mt-4 ${GUTTER}`}>
+                  <div className="mx-auto max-w-[75ch]">
+                    <ProjectPortableText value={content.body} />
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
 
-            <div className={`mx-auto max-w-8xl ${GUTTER}`}>
-              <ProjectColumns groups={content.columnsContent} />
+              <div className={`mx-auto max-w-8xl ${GUTTER}`}>
+                <ProjectColumns groups={content.columnsContent} />
+              </div>
             </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
-      {/* Down the left edge, in the gutter that keeps copy clear of the nav.
-          Stands down once the reader has scrolled, and on anything narrower
-          than md — there is no gutter to put it in there. */}
+      {/* Top right of the region, opposite the nav row. Stands down once the
+          reader has scrolled, and on anything narrower than md — there is no
+          gutter to put it in there. Outside the scroller, so it stays put
+          while the project moves under it. */}
       <ScrollHint
         scrollRef={scrollRef}
         contentRef={contentRef}
         height={height}
-        active={revealed && !galleryExpanded}
+        active={opened && !galleryExpanded}
       />
     </div>
   );

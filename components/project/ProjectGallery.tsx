@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { GallerySlide } from "@/lib/portfolios";
 import { urlFor } from "@/lib/sanity";
 import {
@@ -91,7 +92,7 @@ export default function ProjectGallery({
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       const entry = Object.entries(iframeRefs.current).find(
-        ([, frame]) => frame && frame.contentWindow === e.source
+        ([, frame]) => frame && frame.contentWindow === e.source,
       );
       if (!entry) return;
       const [key, frame] = entry;
@@ -177,7 +178,7 @@ export default function ProjectGallery({
     } else {
       win.postMessage(
         JSON.stringify({ context: "player.js", version: "0.0.11", method }),
-        "*"
+        "*",
       );
     }
   }, []);
@@ -239,11 +240,24 @@ export default function ProjectGallery({
   // be doing that through nine mounted player iframes.
   const moveHint = (e: React.MouseEvent) => {
     const el = hintRef.current;
-    if (el) {
-      // Far enough right to clear the custom cursor's widest ring (the
-      // dashed drag state, 64px across) rather than sitting inside it.
-      el.style.transform = `translate(calc(${e.clientX}px + 46px), calc(${e.clientY}px - 50%))`;
-    }
+    if (!el) return;
+    // Window coordinates, straight through — which is only true because the
+    // pill is portalled to `document.body` (see below). Everything above it
+    // here is inside the work's region, and `fixed` is not the window in
+    // there: the region is placed by a transform, the project inside it by
+    // another, and a transformed ancestor is the containing block for every
+    // fixed descendant under it. This used to subtract the region's own
+    // offset to compensate, which was right until the project started
+    // sliding and became the nearer transformed ancestor — at which point
+    // the pill sat a teaser column's width away from the cursor.
+    // `offsetParent` can't be asked either: it is specified to return null
+    // for a fixed element. Portalling out is the fix that cannot drift,
+    // because there is nothing left between the pill and the window.
+    const x = e.clientX;
+    const y = e.clientY;
+    // Close in beside the pointer. The cursor draws its ring small over a
+    // hinted slide (`data-cursor="slide"`), which is what leaves room.
+    el.style.transform = `translate(calc(${x}px + 18px), calc(${y}px - 50%))`;
   };
 
   // The iframe sits under a transparent overlay so swipes reach the slider
@@ -267,7 +281,8 @@ export default function ProjectGallery({
   const dragEnd = () => {
     if (!dragging.current) return;
     lastDragAbs.current = Math.abs(deltaX.current);
-    if (Math.abs(deltaX.current) > 50) goTo(current + (deltaX.current < 0 ? 1 : -1));
+    if (Math.abs(deltaX.current) > 50)
+      goTo(current + (deltaX.current < 0 ? 1 : -1));
     else setDragOffset(0);
     dragging.current = false;
     deltaX.current = 0;
@@ -290,238 +305,303 @@ export default function ProjectGallery({
       }
     >
       <div ref={stripRef} className="w-full">
-      <div
-        className="relative cursor-grab touch-none select-none overflow-hidden active:cursor-grabbing"
-        style={{ height: stripH || undefined }}
-        onTouchStart={(e) => dragStart(e.touches[0].clientX)}
-        onTouchMove={(e) => dragMove(e.touches[0].clientX)}
-        onTouchEnd={dragEnd}
-        onMouseDown={(e) => dragStart(e.clientX)}
-        onMouseMove={(e) => dragMove(e.clientX)}
-        onMouseUp={dragEnd}
-        onMouseLeave={dragEnd}
-      >
         <div
-          className="flex h-full"
-          style={{
-            width: `${count * 100}%`,
-            transform: `translateX(calc(${-current * (100 / count)}% + ${dragOffset}px))`,
-            transition: dragging.current ? "none" : "transform 0.28s ease",
-          }}
+          className="relative cursor-grab touch-none select-none overflow-hidden active:cursor-grabbing"
+          style={{ height: stripH || undefined }}
+          onTouchStart={(e) => dragStart(e.touches[0].clientX)}
+          onTouchMove={(e) => dragMove(e.touches[0].clientX)}
+          onTouchEnd={dragEnd}
+          onMouseDown={(e) => dragStart(e.clientX)}
+          onMouseMove={(e) => dragMove(e.clientX)}
+          onMouseUp={dragEnd}
+          onMouseLeave={dragEnd}
         >
-          {images.map((item, i) => {
-            const base =
-              item._type === "videoSlide" ? getVideoEmbedSrc(item.videoUrl) : null;
-            // Gumlet: hide the player's own controls (its purple play button
-            // would ring around ours); our overlay drives play/pause anyway.
-            const videoSrc = base
-              ? base.includes("vimeo")
-                ? base
-                : `${base}?disable_player_controls=true`
-              : null;
-            return (
-              <div
-                key={i}
-                className="h-full flex-shrink-0"
-                style={{ width: `${100 / count}%` }}
-              >
-                {/* Centered, contained media box: 16:9 at the strip height.
+          <div
+            className="flex h-full"
+            style={{
+              width: `${count * 100}%`,
+              transform: `translateX(calc(${-current * (100 / count)}% + ${dragOffset}px))`,
+              transition: dragging.current
+                ? "none"
+                : "transform 0.7s cubic-bezier(0.65, 0, 0.2, 1)",
+            }}
+          >
+            {images.map((item, i) => {
+              const base =
+                item._type === "videoSlide"
+                  ? getVideoEmbedSrc(item.videoUrl)
+                  : null;
+              // Gumlet: hide the player's own controls (its purple play button
+              // would ring around ours); our overlay drives play/pause anyway.
+              const videoSrc = base
+                ? base.includes("vimeo")
+                  ? base
+                  : `${base}?disable_player_controls=true`
+                : null;
+              return (
+                <div
+                  key={i}
+                  className="h-full flex-shrink-0"
+                  style={{ width: `${100 / count}%` }}
+                >
+                  {/* Centered, contained media box: 16:9 at the strip height.
                     Clips its own corners so the rounding applies to the image,
                     the iframe and the poster/play overlay alike. */}
-                <div
-                  className="relative mx-auto aspect-video h-full max-w-full overflow-hidden rounded-xl"
-                  onMouseEnter={() => setHoverSlide(i)}
-                  onMouseMove={moveHint}
-                  onMouseLeave={() => setHoverSlide(null)}
-                  onClick={() => tapped(i)}
-                >
-                {item._type === "videoSlide" ? (
-                  videoSrc ? (
-                    <div className="absolute inset-0">
-                      <iframe
-                        key={reloadTicks[i] ?? 0}
-                        ref={(el) => void (iframeRefs.current[i] = el)}
-                        src={videoSrc}
-                        allow="autoplay; fullscreen; picture-in-picture"
-                        allowFullScreen
-                        className="pointer-events-none h-full w-full bg-black"
-                      />
-                      {/* Labels the tap target and hides the provider's own
+                  <div
+                    className="relative mx-auto aspect-video h-full max-w-full overflow-hidden rounded-xl"
+                    // Positioned on enter as well as on move: a pointer
+                    // that never moves can still find itself over a slide —
+                    // the column animation slides one under it — and the
+                    // pill would then appear at the region's top left, where
+                    // an unwritten transform leaves it.
+                    onMouseEnter={(e) => {
+                      setHoverSlide(i);
+                      moveHint(e);
+                    }}
+                    onMouseMove={moveHint}
+                    onMouseLeave={() => setHoverSlide(null)}
+                    onClick={() => tapped(i)}
+                    // Only where there is a hint to sit beside the cursor.
+                    data-cursor={
+                      item._type === "videoSlide" || count > 1
+                        ? "slide"
+                        : undefined
+                    }
+                  >
+                    {item._type === "videoSlide" ? (
+                      videoSrc ? (
+                        <div className="absolute inset-0">
+                          <iframe
+                            key={reloadTicks[i] ?? 0}
+                            ref={(el) => void (iframeRefs.current[i] = el)}
+                            src={videoSrc}
+                            allow="autoplay; fullscreen; picture-in-picture"
+                            allowFullScreen
+                            className="pointer-events-none h-full w-full bg-black"
+                          />
+                          {/* Labels the tap target and hides the provider's own
                           play button; the click itself is handled by the media
                           box above, which already tells a tap from a swipe. */}
-                      <div
-                        role="button"
-                        aria-label={playingIndex === i ? "Pause video" : "Play video"}
-                        className={`absolute inset-0 flex cursor-pointer items-center justify-center outline-none ${
-                          playingIndex === i ? "" : "bg-black"
-                        }`}
-                      >
-                        {/* Our own cover until playback starts: the video's
+                          <div
+                            role="button"
+                            aria-label={
+                              playingIndex === i ? "Pause video" : "Play video"
+                            }
+                            className={`absolute inset-0 flex cursor-pointer items-center justify-center outline-none ${
+                              playingIndex === i ? "" : "bg-black"
+                            }`}
+                          >
+                            {/* Our own cover until playback starts: the video's
                             poster (fetched via /api/video-poster) over an
                             opaque black backing. Covering the iframe hides the
                             provider's built-in play button (Gumlet's purple
                             circle) while keeping the poster visible. */}
-                        {playingIndex !== i && posters[i] && (
-                          /* eslint-disable-next-line @next/next/no-img-element */
-                          <img
-                            src={posters[i]}
-                            alt=""
-                            draggable={false}
-                            className="pointer-events-none absolute inset-0 h-full w-full object-cover"
-                          />
-                        )}
-                        {playingIndex !== i && (
-                          <span
-                            className="relative z-10 flex h-16 w-16 items-center justify-center rounded-full bg-white shadow-lg"
-                            style={{ animation: "play-invert 1.4s infinite" }}
-                          >
-                            <svg
-                              width="24"
-                              height="24"
-                              viewBox="0 0 24 24"
-                              fill="#000000"
-                              className="ml-1"
-                            >
-                              <polygon points="6 4 20 12 6 20" />
-                            </svg>
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="h-full w-full bg-black" />
-                  )
-                ) : (
-                  /* eslint-disable-next-line @next/next/no-img-element */
-                  <img
-                    src={urlFor(item).width(1200).height(675).fit("crop").auto("format").url()}
-                    alt={item.alt || `Slide ${i + 1}`}
-                    className="h-full w-full object-contain"
-                    draggable={false}
-                  />
-                )}
+                            {playingIndex !== i && posters[i] && (
+                              /* eslint-disable-next-line @next/next/no-img-element */
+                              <img
+                                src={posters[i]}
+                                alt=""
+                                draggable={false}
+                                className="pointer-events-none absolute inset-0 h-full w-full object-cover"
+                              />
+                            )}
+                            {playingIndex !== i && (
+                              <span
+                                className="relative z-10 flex h-16 w-16 items-center justify-center rounded-full bg-white shadow-lg"
+                                style={{
+                                  animation: "play-invert 1.4s infinite",
+                                }}
+                              >
+                                <svg
+                                  width="24"
+                                  height="24"
+                                  viewBox="0 0 24 24"
+                                  fill="#000000"
+                                  className="ml-1"
+                                >
+                                  <polygon points="6 4 20 12 6 20" />
+                                </svg>
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="h-full w-full bg-black" />
+                      )
+                    ) : (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={urlFor(item)
+                          .width(1200)
+                          .height(675)
+                          .fit("crop")
+                          .auto("format")
+                          .url()}
+                        alt={item.alt || `Slide ${i + 1}`}
+                        className="h-full w-full object-contain"
+                        draggable={false}
+                      />
+                    )}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
-      </div>
 
-      {/* Dots stay dead-centred under the media; the expand/close toggle is
+        {/* Dots stay dead-centred under the media; the expand/close toggle is
           absolutely placed so adding it doesn't shift them off centre. Colours
           invert when expanded, where the ground is black rather than the
           sheet. */}
-      <div className="relative mt-4 flex min-h-11 items-center justify-center gap-3 sm:gap-0">
-        {count > 1 && (
-          <div
-            className={`flex items-center gap-4 rounded-full border-2 px-4 py-2 ${ink} ${
-              fullscreen ? "border-white" : "border-black"
+        <div className="relative mt-4 flex min-h-11 items-center justify-center gap-3 sm:gap-0">
+          {count > 1 && (
+            <div
+              className={`flex items-center gap-4 rounded-full border-2 px-4 py-2 ${ink} ${
+                fullscreen ? "border-white" : "border-black"
+              }`}
+            >
+              <button
+                type="button"
+                onClick={() => goTo(current - 1)}
+                className="flex h-6 w-6 items-center justify-center transition-opacity hover:opacity-50"
+                aria-label="Previous slide"
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <polyline points="15 18 9 12 15 6" />
+                </svg>
+              </button>
+              {count > DOTS_MAX ? (
+                // Tabular figures and a width sized to the widest reading
+                // ("19 / 19"), so stepping through never resizes the pill or
+                // shifts the arrows either side of it.
+                <span
+                  className="text-center font-label text-sm tabular-nums"
+                  style={{ minWidth: `${String(count).length * 2 + 3}ch` }}
+                  aria-live="polite"
+                >
+                  {current + 1} / {count}
+                </span>
+              ) : (
+                <div className="flex gap-3">
+                  {images.map((_, i) => (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => goTo(i)}
+                      className={`h-3 w-3 rounded-full border-2 transition-colors ${
+                        fullscreen ? "border-white" : "border-black"
+                      }`}
+                      style={{
+                        backgroundColor:
+                          i === current
+                            ? fullscreen
+                              ? "white"
+                              : "black"
+                            : "transparent",
+                      }}
+                      aria-label={`Go to slide ${i + 1}`}
+                    />
+                  ))}
+                </div>
+              )}
+              <button
+                type="button"
+                onClick={() => goTo(current + 1)}
+                className="flex h-6 w-6 items-center justify-center transition-opacity hover:opacity-50"
+                aria-label="Next slide"
+              >
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <polyline points="9 18 15 12 9 6" />
+                </svg>
+              </button>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setFullscreen((v) => !v)}
+            aria-label={fullscreen ? "Exit full screen" : "View full screen"}
+            // In flow beside the dots on narrow screens, where an absolute
+            // button would sit on top of a full-width pill; docked right (dots
+            // dead-centred) once there's room.
+            className={`right-0 flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 transition-colors sm:absolute ${
+              fullscreen
+                ? "border-white text-white hover:bg-white hover:text-black"
+                : "border-black text-black hover:bg-black hover:text-white"
             }`}
           >
-            <button
-              type="button"
-              onClick={() => goTo(current - 1)}
-              className="flex h-6 w-6 items-center justify-center transition-opacity hover:opacity-50"
-              aria-label="Previous slide"
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
             >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="15 18 9 12 15 6" />
-              </svg>
-            </button>
-            {count > DOTS_MAX ? (
-              // Tabular figures and a width sized to the widest reading
-              // ("19 / 19"), so stepping through never resizes the pill or
-              // shifts the arrows either side of it.
-              <span
-                className="text-center font-label text-sm tabular-nums"
-                style={{ minWidth: `${String(count).length * 2 + 3}ch` }}
-                aria-live="polite"
-              >
-                {current + 1} / {count}
-              </span>
-            ) : (
-              <div className="flex gap-3">
-                {images.map((_, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    onClick={() => goTo(i)}
-                    className={`h-3 w-3 rounded-full border-2 transition-colors ${
-                      fullscreen ? "border-white" : "border-black"
-                    }`}
-                    style={{
-                      backgroundColor:
-                        i === current
-                          ? fullscreen
-                            ? "white"
-                            : "black"
-                          : "transparent",
-                    }}
-                    aria-label={`Go to slide ${i + 1}`}
-                  />
-                ))}
-              </div>
-            )}
-            <button
-              type="button"
-              onClick={() => goTo(current + 1)}
-              className="flex h-6 w-6 items-center justify-center transition-opacity hover:opacity-50"
-              aria-label="Next slide"
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <polyline points="9 18 15 12 9 6" />
-              </svg>
-            </button>
-          </div>
-        )}
-
-        <button
-          type="button"
-          onClick={() => setFullscreen((v) => !v)}
-          aria-label={fullscreen ? "Exit full screen" : "View full screen"}
-          // In flow beside the dots on narrow screens, where an absolute
-          // button would sit on top of a full-width pill; docked right (dots
-          // dead-centred) once there's room.
-          className={`right-0 flex h-11 w-11 shrink-0 items-center justify-center rounded-full border-2 transition-colors sm:absolute ${
-            fullscreen
-              ? "border-white text-white hover:bg-white hover:text-black"
-              : "border-black text-black hover:bg-black hover:text-white"
-          }`}
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            {fullscreen ? (
-              <>
-                <line x1="18" y1="6" x2="6" y2="18" />
-                <line x1="6" y1="6" x2="18" y2="18" />
-              </>
-            ) : (
-              <>
-                <polyline points="15 3 21 3 21 9" />
-                <polyline points="9 21 3 21 3 15" />
-                <line x1="21" y1="3" x2="14" y2="10" />
-                <line x1="3" y1="21" x2="10" y2="14" />
-              </>
-            )}
-          </svg>
-        </button>
-      </div>
-      </div>
-
-      {/* What a click on the slide will do, riding beside the pointer. */}
-      {finePointer && (
-        <div
-          ref={hintRef}
-          aria-hidden
-          className="pointer-events-none fixed left-0 top-0 z-[70] whitespace-nowrap rounded-full bg-white/85 px-3.5 py-1.5 text-[15px] font-medium text-black shadow-lg backdrop-blur-md"
-          style={{
-            opacity: hint ? 1 : 0,
-            transition: "opacity 0.15s ease",
-            willChange: "transform",
-          }}
-        >
-          {hint ?? lastHint.current}
+              {fullscreen ? (
+                <>
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </>
+              ) : (
+                <>
+                  <polyline points="15 3 21 3 21 9" />
+                  <polyline points="9 21 3 21 3 15" />
+                  <line x1="21" y1="3" x2="14" y2="10" />
+                  <line x1="3" y1="21" x2="10" y2="14" />
+                </>
+              )}
+            </svg>
+          </button>
         </div>
-      )}
+      </div>
+
+      {/* What a click on the slide will do, riding beside the pointer.
+
+          Portalled to the body, and that is load-bearing rather than tidy:
+          it is positioned from raw `clientX`/`clientY`, which only means
+          window coordinates while nothing between it and the window carries
+          a transform. Left in place it sits inside the project sheet, which
+          is translated, and inside the work's region, which is translated —
+          so its `fixed` resolves against one of those and the pill lands
+          some hundreds of pixels from the cursor it is meant to ride. */}
+      {finePointer &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            ref={hintRef}
+            aria-hidden
+            className="pointer-events-none fixed left-0 top-0 z-[70] whitespace-nowrap rounded-full bg-white/85 px-3.5 py-1.5 text-[15px] font-medium text-black shadow-lg backdrop-blur-md"
+            style={{
+              opacity: hint ? 1 : 0,
+              transition: "opacity 0.15s ease",
+              willChange: "transform",
+            }}
+          >
+            {hint ?? lastHint.current}
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

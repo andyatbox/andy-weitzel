@@ -115,7 +115,7 @@ export default function ReelOverlay({
       />
       <video
         ref={videoRef}
-        className="relative h-full w-full object-contain transition-opacity duration-500"
+        className="relative h-full w-full object-contain transition-opacity duration-1000"
         style={{ opacity: playing ? 1 : 0 }}
         onPlaying={() => setPlaying(true)}
         playsInline

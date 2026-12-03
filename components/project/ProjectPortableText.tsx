@@ -43,9 +43,9 @@ const makeComponents = (compact: boolean): PortableTextComponents => ({
   },
   block: {
     h1: ({ children }) => <h1 data-reveal className="mt-16 mb-6 text-4xl md:text-5xl">{children}</h1>,
-    h2: ({ children }) => <h2 data-reveal className="mt-14 mb-5 text-2xl md:text-4xl">{children}</h2>,
-    h3: ({ children }) => <h3 data-reveal className="mt-10 mb-4 text-xl md:text-3xl">{children}</h3>,
-    h4: ({ children }) => <h4 data-reveal className="mt-8 mb-3 text-lg md:text-2xl">{children}</h4>,
+    h2: ({ children }) => <h2 data-reveal className="title-type mt-14 mb-5 text-2xl md:text-4xl">{children}</h2>,
+    h3: ({ children }) => <h3 data-reveal className="title-type mt-10 mb-4 text-xl md:text-3xl">{children}</h3>,
+    h4: ({ children }) => <h4 data-reveal className="title-type mt-8 mb-3 text-lg md:text-2xl">{children}</h4>,
     normal: ({ children }) => <p data-reveal className="mb-6 leading-relaxed">{children}</p>,
     blockquote: ({ children }) => (
       <blockquote data-reveal className="my-8 border-l-2 border-black/15 pl-6 text-black/55 italic">

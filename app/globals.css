@@ -5,6 +5,16 @@
    it to let content breathe on large displays. */
 @theme {
   --container-8xl: 96rem;
+
+  /* Every bare `transition-*` utility, slowed and eased. Tailwind's own
+     default is 150ms linear-ish, which on this site read as a snap: a hover
+     that inverts a pill, a link that dims, the filter row's colours. One
+     number here rather than a `duration-*` on sixty elements, so the site
+     moves at one pace and a utility written without a duration is already
+     the right one. Anything that has to be immediate — the custom cursor's
+     own follow, a drag — is driven imperatively and never touches this. */
+  --default-transition-duration: 500ms;
+  --default-transition-timing-function: cubic-bezier(0.65, 0, 0.2, 1);
 }
 
 /* Our own cut of New Spirit: several letters have their stylistic alternates
@@ -72,13 +82,16 @@ body {
    techy blink that snaps rather than fades. The filter also inverts the
    drop shadow into a brief white glow on each flip. */
 @keyframes play-invert {
-  0%, 42% {
+  0%,
+  42% {
     filter: invert(0);
   }
-  46%, 88% {
+  46%,
+  88% {
     filter: invert(1);
   }
-  92%, 100% {
+  92%,
+  100% {
     filter: invert(0);
   }
 }
@@ -188,6 +201,14 @@ body.cursor-drag .x-cursor .x-cursor__ring {
   background: transparent;
 }
 
+/* Over a project slide with a hint pill beside the pointer: drawn small, so
+   the pill can sit close without the ring running through it. */
+.x-cursor[data-state="slide"] .x-cursor__ring {
+  width: 24px;
+  height: 24px;
+  margin: -12px 0 0 -12px;
+}
+
 /* Over a gallery teaser, while its name shows: a big negative lens. */
 body.cursor-teaser .x-cursor .x-cursor__ring {
   width: 104px;
@@ -222,11 +243,34 @@ body.cursor-teaser .x-cursor .x-cursor__dot {
   opacity: 1;
   transform: none;
 }
+/* Putting every block back to its starting state once the sheet is off the
+   window is a reset, not an entrance — and transitioning it is a 0.9s fade
+   and slide of the whole sheet's contents at once, which measured as a
+   ~180ms frame. Nothing is on screen to see it, so skip it. */
+.reveal-rearm [data-reveal] {
+  transition: none;
+}
 @media (prefers-reduced-motion: reduce) {
   .reveal-on [data-reveal] {
     transform: none;
     transition: opacity 0.3s ease;
   }
+}
+
+/* ───────── Display titles (the open project's headings) ───────── */
+
+/* The project's own title and the headings down its story, set the way the
+   navbar's wordmark is: a little negative tracking and leading under 1, so a
+   line of large type reads as one shape rather than as letters with air
+   between them. Near the wordmark's `tracking-tighter` (-0.05em) but short
+   of it — these are sentences to read, not a mark to recognise, and at
+   -0.05em a title's own words start to touch.
+   One class rather than a tracking/leading pair on four headings, because
+   the four have to agree and the h1 lives in a different file from the
+   rest. */
+.title-type {
+  letter-spacing: -0.03em;
+  line-height: 0.98;
 }
 
 /* ───────── Logo stripe slide (components/LogoMark.tsx) ───────── */
@@ -265,7 +309,8 @@ body.cursor-teaser .x-cursor .x-cursor__dot {
 .wx-draw circle {
   stroke-dasharray: 1 2;
   stroke-dashoffset: 1.001;
-  transition: stroke-dashoffset 1s cubic-bezier(0.65, 0, 0.35, 1) var(--wx-delay, 0ms);
+  transition: stroke-dashoffset 1s cubic-bezier(0.65, 0, 0.35, 1)
+    var(--wx-delay, 0ms);
 }
 .wx-on .wx-draw path,
 .wx-on .wx-draw circle {
@@ -408,3 +453,4 @@ body.cursor-teaser .x-cursor .x-cursor__dot {
     animation: none;
   }
 }
+

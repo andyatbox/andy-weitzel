@@ -32,3 +32,6 @@ next-env.d.ts
 
 # claude code
 .claude/
+
+# Personal working material kept beside the project, never part of it.
+/outputs/

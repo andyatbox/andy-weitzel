@@ -3,12 +3,33 @@
 import type { ColumnsGroup } from "@/lib/portfolios";
 import ProjectPortableText from "./ProjectPortableText";
 
+/**
+ * The project's column groups, from Sanity's `columnsContent`.
+ *
+ * Three shapes, and one of them is not a column at all: **1 Column** is a
+ * second body field, and is rendered as one. Same reading measure as the
+ * sheet's own body, same full-size type and image spacing (`compact` is for
+ * copy in a narrow column, which this isn't) — the point of the option is
+ * that an author can put running text *after* a column group without the
+ * group's own measure or centring, and the only way for that to read as body
+ * copy is for it to be body copy.
+ *
+ * It sits inside the columns wrapper's wider box (`max-w-8xl` in
+ * `ProjectModal`), so the measure is restated here rather than inherited.
+ */
 export default function ProjectColumns({ groups }: { groups?: ColumnsGroup[] }) {
   if (!groups?.length) return null;
 
   return (
     <div className="my-12 space-y-16">
       {groups.map((group, i) => {
+        if (group.columns === "1") {
+          return (
+            <div key={i} className="mx-auto max-w-[75ch]">
+              <ProjectPortableText value={group.column1} />
+            </div>
+          );
+        }
         const cols = [group.column1, group.column2];
         if (group.columns === "3") cols.push(group.column3);
         const three = group.columns === "3";

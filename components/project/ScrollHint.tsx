@@ -20,12 +20,11 @@ interface ScrollHintProps {
 // enough that a trackpad twitch doesn't dismiss it, near enough that one
 // wheel notch does.
 const DISMISS_PX = 40;
-// Where the hint starts, below the nav column it now hangs from: the column
-// is inset 20px and holds three 44px buttons with 8px between them, so it
-// ends at 168px. A gap under that, and the hint begins. It takes that same
-// inset and that same 44px width (`right-5 w-11`), so the two share a centre
-// line rather than nearly sharing one.
-const HINT_TOP = 196;
+// Where the hint starts. The nav is a row across the top left of the region
+// now rather than a column down this edge, so the hint begins level with it:
+// the same 20px inset, and the same 44px width (`right-5 w-11`) as the
+// buttons, so the row and the hint share a top line.
+const HINT_TOP = 20;
 // How tall a box it is rotated inside. The row is about 160px long, and
 // rotation happens about its centre — so without a box of its own the hint
 // would spread half its length *upwards*, back into the buttons it is meant
@@ -37,11 +36,10 @@ const HINT_HEIGHT = 176;
 const MIN_HEIGHT = 520;
 
 /**
- * "SCROLL" and a long arrow, turned a quarter turn so it reads down the page.
- * It hangs under the nav column at the right edge — the same column the back
- * and prev/next buttons are in, so the one vertical thing on screen reads as
- * one thing. It used to sit centred on the left edge, which is where the
- * nav was. Desktop only, and only until the reader has taken the hint.
+ * "SCROLL" and a long arrow, turned a quarter turn so it reads down the page,
+ * at the top right of the project's own region — opposite the row of back and
+ * prev/next buttons at its top left, so the two corners answer each other.
+ * Desktop only, and only until the reader has taken the hint.
  */
 export default function ScrollHint({
   scrollRef,
@@ -77,12 +75,12 @@ export default function ScrollHint({
   return (
     <div
       aria-hidden
-      className="pointer-events-none fixed right-5 z-10 hidden w-11 items-center justify-center text-black/70 md:flex"
+      className="pointer-events-none absolute right-5 z-10 hidden w-11 items-center justify-center text-black/70 md:flex"
       style={{
         top: HINT_TOP,
         height: HINT_HEIGHT,
         opacity: show ? 1 : 0,
-        transition: "opacity 0.5s ease",
+        transition: "opacity 0.9s ease",
       }}
     >
       {/* Rotated clockwise: the label reads downward and the arrow, drawn

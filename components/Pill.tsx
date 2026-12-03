@@ -1,10 +1,14 @@
 "use client";
 
 /**
- * The rail's pill button, in the menu's brand block and in the filter panel
- * that replaces it. Shared rather than copied because the two sit in the same
- * rectangle a third of a second apart — any drift in their shape or weight
- * reads as the panel changing size as it slides.
+ * The tag pill, in the filter panel. It was shared with the menu's brand
+ * block, which is why it is a component at all; that block is in the navbar
+ * now and this is its one caller.
+ *
+ * Black on white, like everything else on the site — the panel it sits in
+ * was the last dark surface and went white with it. An *on* tag is the
+ * inversion of an off one, which is the same relationship it always had,
+ * just the other way up.
  */
 export default function Pill({
   active,
@@ -32,8 +36,8 @@ export default function Pill({
 }) {
   const cls = `inline-flex items-center rounded-full border font-medium transition-colors ${
     active
-      ? "border-white bg-white text-black"
-      : "border-white/30 text-white hover:border-white/70"
+      ? "border-black bg-black text-white"
+      : "border-black/30 text-black hover:border-black/70"
   }`;
   // Driven from `size` rather than breakpoint utilities: the list type beside
   // these already rides the wide-display ramp (railMetrics.fontBump), and the

@@ -179,7 +179,8 @@ export interface ImagesSlide {
 export type GallerySlide = SanityImage | VideoSlide;
 
 export interface ColumnsGroup {
-  columns: "2" | "3";
+  /** "1" is a full-width body field rather than a column layout. */
+  columns: "1" | "2" | "3";
   column1?: PortableTextBlock[];
   column2?: PortableTextBlock[];
   column3?: PortableTextBlock[];

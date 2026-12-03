@@ -10,15 +10,52 @@ const IMAGE_ASPECT = 16 / 9;
  * Crops the 16:9 texture to the plane's aspect ratio via repeat/offset,
  * mimicking CSS object-fit: cover.
  */
-export function applyCover(texture: THREE.Texture, planeAspect: number) {
+/**
+ * How much of the picture a parallax crop gives up to have somewhere to move.
+ *
+ * A cover crop uses one axis fully, so by itself it leaves no headroom at
+ * all on that axis — and in the open project's column the plane is wider
+ * than it is tall relative to 16:9, so the axis with nothing spare is
+ * exactly the one the lift wants. Zooming in by this much on *both* axes,
+ * which keeps the picture undistorted, buys it. Small on purpose: the lift
+ * is meant to be felt rather than seen.
+ */
+const PARALLAX_ROOM = 0.08;
+
+/**
+ * Crop a texture to cover a plane of this aspect.
+ *
+ * `lift` is an optional vertical parallax, -1 to 1, for the teasers in an
+ * open project's column: the picture drifts inside its frame as the column
+ * scrolls, which is what gives a 200px teaser any sense of depth at all.
+ * Zero — every other caller — is the plain cover crop it always was, with no
+ * zoom and nothing given up.
+ */
+export function applyCover(
+  texture: THREE.Texture,
+  planeAspect: number,
+  lift = 0,
+) {
   if (!planeAspect || !isFinite(planeAspect)) return;
+  let rx: number;
+  let ry: number;
   if (planeAspect > IMAGE_ASPECT) {
-    texture.repeat.set(1, IMAGE_ASPECT / planeAspect);
-    texture.offset.set(0, (1 - texture.repeat.y) / 2);
+    rx = 1;
+    ry = IMAGE_ASPECT / planeAspect;
   } else {
-    texture.repeat.set(planeAspect / IMAGE_ASPECT, 1);
-    texture.offset.set((1 - texture.repeat.x) / 2, 0);
+    rx = planeAspect / IMAGE_ASPECT;
+    ry = 1;
   }
+  let shift = 0;
+  if (lift) {
+    rx *= 1 - PARALLAX_ROOM;
+    ry *= 1 - PARALLAX_ROOM;
+    // Never past the edge of the picture, whatever the caller asks for.
+    const room = Math.min(PARALLAX_ROOM / 2, Math.max(0, (1 - ry) / 2));
+    shift = Math.max(-1, Math.min(1, lift)) * room;
+  }
+  texture.repeat.set(rx, ry);
+  texture.offset.set((1 - rx) / 2, (1 - ry) / 2 + shift);
   texture.wrapS = THREE.ClampToEdgeWrapping;
   texture.wrapT = THREE.ClampToEdgeWrapping;
 }

@@ -404,7 +404,7 @@ function IntroCube({
       style={{
         ...box,
         opacity: texture ? 1 : 0,
-        transition: "opacity 1.1s ease 120ms",
+        transition: "opacity 1.6s ease 160ms",
       }}
     >
       <Canvas

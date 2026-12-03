@@ -60,5 +60,7 @@ export default async function Page({ params }: PageProps) {
   // Not one of ours: a 404, rather than a quiet redirect home. A mistyped
   // address should say that it is mistyped.
   if (!route) notFound();
-  return <AppMount inPortfolio={route.portfolio} slug={route.slug} />;
+  // A project in the address means the app opens straight into it, one
+  // viewport down, with no journey to watch. `/` is the landing.
+  return <AppMount inPortfolio={!!route.slug} slug={route.slug} />;
 }

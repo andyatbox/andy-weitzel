@@ -2,14 +2,22 @@
 
 import { useEffect, type RefObject } from "react";
 
-// How far up from the bottom of the window an element has to come before it
-// animates in — keeps it from finishing its entrance below the fold (and under
-// the project strip fixed along the bottom).
-const ROOT_MARGIN = "0px 0px -10% 0px";
+// In as soon as any part of it is in the window — no inset at all.
+//
+// It used to hold back until an element was a tenth of the window clear of
+// the bottom, which was there to keep an entrance from finishing underneath
+// the prev/next strip that used to be fixed along the bottom of the sheet.
+// That strip is gone, and without it the inset only meant that something
+// already on screen sat there blank, waiting to be scrolled further.
+const ROOT_MARGIN = "0px";
 // Stagger between elements arriving together (the first screenful, or a row of
 // columns), capped so a long batch doesn't keep the last one waiting.
-const STAGGER_MS = 80;
+const STAGGER_MS = 120;
 const MAX_STAGGER_STEPS = 6;
+// How long to leave the sheet's contents alone after it is closed: long
+// enough for it to be off the side of the window. Keep it at or above
+// OPEN_MS in PortfolioApp.
+const REARM_MS = 1300;
 
 /**
  * Animates every `[data-reveal]` element inside `root` in as it enters the
@@ -23,16 +31,34 @@ const MAX_STAGGER_STEPS = 6;
  * because it wasn't in the DOM when watching began.
  */
 export function useReveal(rootRef: RefObject<HTMLElement | null>, active: boolean) {
-  // Rearm when the sheet hides. It's fading out by then, so nothing is seen
-  // dropping back to its starting state.
+  // Rearm once the sheet has gone, not as it goes.
+  //
+  // It used to rearm the instant `active` went false, on the reasoning that
+  // the sheet was fading out and nothing would be seen dropping back to its
+  // starting state. The sheet doesn't fade any more — it slides off to the
+  // right — so every block inside it was visibly blanking out on the way,
+  // which read as the project fading even though it wasn't. The wait is the
+  // open/close move's own length (OPEN_MS in PortfolioApp) plus a little.
   useEffect(() => {
     if (active) return;
-    rootRef.current
-      ?.querySelectorAll<HTMLElement>("[data-reveal].is-in")
-      .forEach((el) => {
-        el.classList.remove("is-in");
-        el.style.transitionDelay = "";
-      });
+    let raf = 0;
+    const t = setTimeout(() => {
+      const root = rootRef.current;
+      if (!root) return;
+      // No transition on the way back: see `.reveal-rearm` in globals.css.
+      root.classList.add("reveal-rearm");
+      root
+        .querySelectorAll<HTMLElement>("[data-reveal].is-in")
+        .forEach((el) => {
+          el.classList.remove("is-in");
+          el.style.transitionDelay = "";
+        });
+      raf = requestAnimationFrame(() => root.classList.remove("reveal-rearm"));
+    }, REARM_MS);
+    return () => {
+      clearTimeout(t);
+      cancelAnimationFrame(raf);
+    };
   }, [active, rootRef]);
 
   useEffect(() => {

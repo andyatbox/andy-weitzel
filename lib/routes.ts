@@ -3,10 +3,24 @@ import { PORTFOLIO_LABEL } from "./portfolioMeta";
 /**
  * Every URL on the site, in one place:
  *
- *   /                            the landing gate
- *   /work                        the work
- *   /work/<slug>                 one project
- *   /work?panel=resume           an overlay, over the page it was opened from
+ *   /                            the page — the landing and the work alike
+ *   /<slug>                      one project
+ *   /?panel=resume               an overlay, over the page it was opened from
+ *
+ * **The work has no address of its own.** It used to be `/work`, and that was
+ * a page-level URL for something that is not a page: the landing and the
+ * gallery are two layers of one screen, a viewport apart, and travelling
+ * between them loads nothing. So `/` is the site, and the only thing the
+ * address still carries is *which project is open*, which is the one thing
+ * anybody links to. `Route` has no `portfolio` flag any more for the same
+ * reason — there was nothing left for it to mean.
+ *
+ * The cost, accepted on purpose: a single unknown segment can no longer be
+ * told from a project slug without the dataset, so `/nonsense` opens the
+ * gallery rather than 404ing (`/nonsense/more` still 404s). And since the
+ * landing and the work share an entry, Back from the work leaves the site
+ * rather than returning to the landing — the navbar's logo is the way up,
+ * as it is for every other way of being at the work.
  *
  * Plain data and plain functions, deliberately with no "use client": the
  * route segment reads this on the server to tell a real URL from a 404 and to
@@ -19,21 +33,22 @@ import { PORTFOLIO_LABEL } from "./portfolioMeta";
  * one should carry where it was opened from.
  */
 
-/** The one segment the work lives under. Short because it is typed and read
- *  more than anything else here — it is in every project's address. */
-export const PORTFOLIO_PATH = "work";
-
 /**
- * Every segment the work has lived under: the two old portfolios, and the
- * `/portfolio` the merge first put them at. Kept because links to them were
- * sent out — a project's address is the thing anyone actually shares — and a
- * 404 is a poor answer to a link that was right when it was given. The route
- * segment redirects these; nothing in the app ever produces one.
+ * Every segment the work has ever lived under: the two old portfolios, the
+ * `/portfolio` the merge first put them at, and the `/work` that replaced it.
+ * Kept because links to them were sent out — a project's address is the thing
+ * anyone actually shares — and a 404 is a poor answer to a link that was
+ * right when it was given. The route segment redirects these; nothing in the
+ * app ever produces one. Add to this list rather than replacing it.
+ *
+ * It is also what reserves those four words: a project whose slug were one of
+ * them would be shadowed by its own history. None is.
  */
 export const LEGACY_PATHS: readonly string[] = [
   "experiential",
   "branding",
   "portfolio",
+  "work",
 ];
 
 /** The three overlays that can sit over any page. */
@@ -45,34 +60,33 @@ export function asPanel(value: string | null | undefined): Panel | null {
 }
 
 export interface Route {
-  /** False is the landing gate; true is the portfolio. */
-  portfolio: boolean;
-  /** A project inside it, or null for the gallery. */
+  /** The open project, or null for the page itself. */
   slug: string | null;
   panel: Panel | null;
 }
 
-export const LANDING: Route = { portfolio: false, slug: null, panel: null };
+export const LANDING: Route = { slug: null, panel: null };
 
 /** The path and query a route lives at. */
 export function routeHref(route: Route): string {
-  const path = route.portfolio
-    ? `/${PORTFOLIO_PATH}${route.slug ? `/${route.slug}` : ""}`
-    : "/";
+  const path = route.slug ? `/${route.slug}` : "/";
   return route.panel ? `${path}?panel=${route.panel}` : path;
 }
 
 /**
  * Path segments to a route, or null if they name nothing here — which is what
  * the route segment turns into a 404. A project slug can't be checked without
- * the dataset, so any single segment under the portfolio parses here and the
- * app falls back to the gallery if nothing carries that slug.
+ * the dataset, so any single segment parses here as one and the app falls
+ * back to the gallery if nothing carries it. Two or more segments name
+ * nothing: projects sit at the root now.
+ *
+ * Call `legacyRedirect` first. An old address is one segment too, and would
+ * otherwise be read as a slug nothing carries.
  */
 export function routeFromSegments(segments: string[]): Route | null {
   if (segments.length === 0) return LANDING;
-  if (segments.length > 2) return null;
-  if (segments[0] !== PORTFOLIO_PATH) return null;
-  return { portfolio: true, slug: segments[1] || null, panel: null };
+  if (segments.length > 1) return null;
+  return { slug: segments[0] || null, panel: null };
 }
 
 /**
@@ -83,7 +97,7 @@ export function routeFromSegments(segments: string[]): Route | null {
 export function legacyRedirect(segments: string[]): string | null {
   if (segments.length === 0 || segments.length > 2) return null;
   if (!LEGACY_PATHS.includes(segments[0])) return null;
-  return routeHref({ portfolio: true, slug: segments[1] || null, panel: null });
+  return routeHref({ slug: segments[1] || null, panel: null });
 }
 
 /** The route the browser is at, read off the address bar. */
@@ -112,10 +126,14 @@ export function prettySlug(slug: string): string {
 /**
  * The document title for a route. `projectTitle` is the real one once the
  * dataset has answered; without it the slug stands in.
+ *
+ * One page, one title: `/` is the site's own title whether the visitor is on
+ * the landing or down at the work, because there is no longer an address that
+ * tells those apart. Only a project titles itself.
  */
 export function routeTitle(route: Route, projectTitle?: string | null): string {
-  if (!route.portfolio) return HOME_TITLE;
-  const parts = [PORTFOLIO_LABEL, SITE];
-  if (route.slug) parts.unshift(projectTitle || prettySlug(route.slug));
-  return parts.join(" — ");
+  if (!route.slug) return HOME_TITLE;
+  return [projectTitle || prettySlug(route.slug), PORTFOLIO_LABEL, SITE].join(
+    " — ",
+  );
 }

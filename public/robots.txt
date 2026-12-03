@@ -1,4 +1,10 @@
-# TEMPORARY — site under construction, not ready for public indexing.
-# Remove this Disallow (or delete the file) once content is finished.
+# The site is one page and every address resolves to it, so there is nothing
+# to hold back from a crawl. Kept rather than deleted: an empty allow is the
+# plainest statement of that, and the next person to need a Disallow finds
+# the file already here.
+#
+# `robots` in app/layout.tsx has to agree with this. A meta tag that says
+# index while this disallows the crawl means the page is never fetched to
+# read the tag.
 User-agent: *
-Disallow: /
+Allow: /

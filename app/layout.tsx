@@ -60,15 +60,16 @@ export const metadata: Metadata = {
     apple: "/meta/apple-touch-icon.png",
   },
   manifest: "/meta/site.webmanifest",
-  // TEMPORARY: site is still being built out — keep search engines out until
-  // content is ready. Flip both this and public/robots.txt back to allow
-  // indexing before announcing the site publicly.
+  // Open to search engines as of the launch. public/robots.txt has to agree
+  // with this: a meta tag that says index while robots.txt disallows the
+  // crawl means the page is never fetched to read the tag.
   //
-  // Every page inherits this. Route metadata (app/[[...path]]/page.tsx) sets
-  // only a title and a canonical, and anything a page leaves unset comes from
-  // here — so a new URL is noindex by default rather than by remembering to
-  // say so. public/robots.txt disallows the whole site to match.
-  robots: { index: false, follow: false, nocache: true },
+  // Every page inherits what is set here. Route metadata
+  // (app/[[...path]]/page.tsx) sets only a title and a canonical, and
+  // anything a page leaves unset comes from here — which is why this is
+  // stated rather than left out: whatever it says is what every URL on the
+  // site says, now and for any route added later.
+  robots: { index: true, follow: true },
 };
 
 export const viewport: Viewport = {

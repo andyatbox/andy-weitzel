@@ -18,9 +18,10 @@ import {
   type Panel,
   type Route,
 } from "@/lib/routes";
-import { isPageViewWorthy, pageView } from "@/lib/analytics";
+import { isPageViewWorthy, pageView, reachedWork } from "@/lib/analytics";
 import { ScrollEngine } from "@/lib/ScrollEngine";
 import { GridScroll } from "@/lib/GridScroll";
+import { PageScroll } from "@/lib/PageScroll";
 import { matchesTags, tagsPresent } from "@/lib/tags";
 import { useViewport } from "@/lib/useViewport";
 import Menu from "./Menu";
@@ -28,25 +29,48 @@ import { railWidth } from "@/lib/rail";
 import Gallery, { type GridLabelLayout } from "./Gallery";
 import GridLabels from "./GridLabels";
 import ProjectModal, { type ActiveProject } from "./project/ProjectModal";
-import ProjectStrip from "./project/ProjectStrip";
 import InfoModal, { type InfoKind } from "./InfoModal";
 import ReelOverlay from "./ReelOverlay";
 import PsychedelicFX from "./PsychedelicFX";
-import AgentIntro from "./AgentIntro";
+import AgentIntro, { landingEdge } from "./AgentIntro";
+import SiteNav from "./SiteNav";
 import Cursor from "./Cursor";
 
 const DRAG_MULTIPLIER = 1.6;
 const FLING_MULTIPLIER = 14;
-// Landing fade-out (must match the transition duration in AgentIntro). The
-// gallery is behind the gate the whole time, fully laid out, so the fade is
-// the whole arrival; this is only how long until the gate can be unmounted
-// (and a deep link's own project opened — see applyRoute).
-const SPLASH_FADE = 400;
-// How long after the teaser reaches full screen the bottom teaser strip comes
-// up: past the project sheet's own fade-in (ProjectModal waits 340ms, then
-// fades over 320ms) plus a beat, so opening a project reads as the project
-// first and the way onward second.
-const STRIP_DELAY_MS = 1200;
+
+/**
+ * What is left of the teaser gallery once a project is open: a column down
+ * the left of it. "About 200px" — capped against the window as well, so a
+ * narrow laptop doesn't give a fifth of itself to the column.
+ *
+ * Portrait gets none. The column is a *vertical* scroller, and in portrait
+ * the gallery runs horizontally across the top of the region; turning it on
+ * its side as a project opens would be a different scene, not a resize. So
+ * there the gallery leaves the way the list does and the project takes the
+ * whole region — the prev/next buttons are how you move along it.
+ */
+const teaserColumn = (width: number, isLandscape: boolean) =>
+  isLandscape ? Math.round(Math.min(200, width * 0.16)) : 0;
+
+/**
+ * Opening or closing a project: how long the whole rearrangement takes, and
+ * the curve it runs on. Slow on purpose — three things move at once (the list
+ * leaves, the gallery narrows to its column, the project is uncovered behind
+ * them) and a visitor has to be able to see that they are one move and not
+ * three. Cubic in-out, the same curve the page's own journey uses: still at
+ * both ends, most of the travel in the middle, and plainly under way within a
+ * couple of frames of the click that asked for it.
+ */
+const OPEN_MS = 1150;
+const OPEN_EASE = (t: number) =>
+  t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+// The reel inside the mark is woken a little before the work arrives and the
+// landing's own reel is left running until it has, so neither stream starts
+// in the frame it is first needed. Shares of the travel, not pixels.
+const WORK_NEAR = 0.45;
+const WORK_FAR = 0.08;
 
 export default function PortfolioApp({
   initialInPortfolio = false,
@@ -73,11 +97,6 @@ export default function PortfolioApp({
   const viewport = useViewport();
   const allItems = usePortfolioItems();
   const [opened, setOpened] = useState(deepProject);
-  // True only once the teaser has finished growing to full screen; gates the
-  // project sheet's reveal.
-  const [expandDone, setExpandDone] = useState(deepProject);
-  // The bottom teaser strip, held back until STRIP_DELAY_MS after expandDone.
-  const [stripUp, setStripUp] = useState(false);
   const [activeProject, setActiveProject] = useState<ActiveProject | null>(
     deepProject && initialSlug
       ? {
@@ -88,11 +107,25 @@ export default function PortfolioApp({
         }
       : null,
   );
-  // Splash gate: a full-page overlay holds the landing until the visitor
-  // asks for the work. `started` flips once they have and the gate has faded
-  // off the gallery, which is what unmounts it and wakes the teaser video.
-  const [started, setStarted] = useState(initialInPortfolio);
-  const [splashHiding, setSplashHiding] = useState(false);
+  // Where the page is. The landing and the work are stacked on one scroll
+  // (see lib/PageScroll), so these are not modes but places:
+  //  - `atWork`   the scroll has locked at the portfolio. The page has
+  //               stopped answering the wheel, and the address says /work.
+  //  - `workNear` most of the way there — the teaser video is woken here
+  //               rather than on arrival, so it is playing by the time the
+  //               gallery is actually looked at.
+  //  - `stuck`    the navbar has reached the top of the window. A little
+  //               before the travel ends, since it docks while the landing
+  //               is still sliding the last of the stroke's inset away.
+  const [atWork, setAtWork] = useState(initialInPortfolio);
+  const [workNear, setWorkNear] = useState(initialInPortfolio);
+  const [stuck, setStuck] = useState(initialInPortfolio);
+  // The navbar's own measured height. Everything about the page's geometry
+  // is derived from it — the travel, where the bar rests on the landing, the
+  // band the weather sits in, the height of the work — and it cannot be
+  // stated here, because the wordmark is set in the display face and its
+  // line box is not a number this file can know before the font loads.
+  const [navH, setNavH] = useState(0);
   // Resumé / Contact popup + the halftone trigger (hovering those buttons or
   // having their modal open).
   const [infoModal, setInfoModal] = useState<InfoKind | null>(
@@ -101,15 +134,12 @@ export default function PortfolioApp({
       : null,
   );
   const [reelOpen, setReelOpen] = useState(initialPanel === "reel");
-  const [infoHover, setInfoHover] = useState(false);
   // The filter view: the rail trades the brand block for the tag row and the
   // strip of teasers becomes a grid. Deliberately not in the address — it is
   // a way of looking at a portfolio, not a place, and a link to it would be
   // a link to a page of someone else's choices.
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);
-  // Press-and-hold on the menu logo: the effect, on any device.
-  const [logoHeld, setLogoHeld] = useState(false);
   // The gallery's WebGL canvas, sampled by the post-process distortion.
   const [galleryCanvas, setGalleryCanvas] = useState<HTMLCanvasElement | null>(
     null,
@@ -118,18 +148,15 @@ export default function PortfolioApp({
   // True while a Resumé/Contact modal is open, so the global wheel/drag scroll
   // stands down and the modal can scroll natively.
   const infoOpenRef = useRef(initialPanel !== null);
-  // The gate's own unmount, one fade behind the fade itself.
-  const splashTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
-    undefined,
-  );
   // A step of a back/forward move that has to wait for the one before it to
   // finish animating (see applyRoute).
   const routeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
     undefined,
   );
-  // True until the splash is dismissed, so window-level scroll/drag and the
-  // hover tooltip stand down while the gate is up.
-  const splashOpenRef = useRef(!initialInPortfolio);
+  // True once the page has come to rest on the work. Until then the wheel
+  // and the drag belong to the page itself, and the gallery's hover tooltip
+  // has no teaser to name.
+  const atWorkRef = useRef(initialInPortfolio);
   // Touch devices fire mouseenter (but not mouseleave) on tap, which would
   // latch the hover effect on. So on touch, ignore hover entirely — the
   // psychedelic effect only shows while a modal is open.
@@ -139,6 +166,25 @@ export default function PortfolioApp({
       ((navigator.maxTouchPoints || 0) > 0 || "ontouchstart" in window),
     [],
   );
+  // The page's own scroll: the landing down on to the work, and the lock at
+  // the end of it. Read and written by one rAF loop (see the page loop
+  // below), which is also what places all three fixed layers.
+  const pageRef = useRef<PageScroll | null>(null);
+  if (!pageRef.current) pageRef.current = new PageScroll();
+  const page = pageRef.current;
+  const landingRef = useRef<HTMLDivElement>(null);
+  const workRef = useRef<HTMLDivElement>(null);
+  const navOuterRef = useRef<HTMLDivElement>(null);
+  // The landing's answer to the scroll — it shrinks the mark and lets the
+  // note go. Published by AgentIntro so the loop can call it without a
+  // render; see the component.
+  const introFxRef = useRef<((progress: number) => void) | null>(null);
+  // Kicks the page loop when it has stopped because nothing was moving.
+  const wakePageRef = useRef<(() => void) | null>(null);
+  const wakePage = useCallback(() => wakePageRef.current?.(), []);
+  // A nav link is under the cursor: on the landing the reel inside the mark
+  // warps, on the work the gallery does. One hover, two answers.
+  const [navHover, setNavHover] = useState(false);
   const engineRef = useRef<ScrollEngine | null>(null);
   if (!engineRef.current) engineRef.current = new ScrollEngine();
   const engine = engineRef.current;
@@ -156,6 +202,7 @@ export default function PortfolioApp({
   const labelRef = useRef<GridLabelLayout | null>(null);
   const galleryRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const projRef = useRef<HTMLDivElement>(null);
   // Shared, mutable open/close progress (0=closed, 1=open). The layout effect
   // eases it each frame and resizes the canvas DOM; the WebGL scene reads the
   // same value, so plane dims, zoom and gap animate together.
@@ -220,7 +267,6 @@ export default function PortfolioApp({
   // the address should say.
   const silent = useRef(false);
   const routeRef = useRef<Route>({
-    portfolio: initialInPortfolio,
     slug: deepProject ? initialSlug : null,
     panel: initialPanel,
   });
@@ -263,59 +309,46 @@ export default function PortfolioApp({
     setReelOpen(panel === "reel");
   }, []);
 
-  useEffect(
-    () => () => {
-      clearTimeout(splashTimer.current);
-      clearTimeout(routeTimer.current);
-    },
-    [],
-  );
+  useEffect(() => () => clearTimeout(routeTimer.current), []);
 
-  // The gate answered: fade it off the gallery, which is already there.
+  // Down to the work: the bar's Portfolio button, the address bar, and
+  // forward out of the landing all come here.
   //
-  // It used to reveal the work in two movements — the gate faded, exposing an
-  // off-white field with the monogram on it, and after a hold the whole panel
-  // slid home from the window's edge. That made arriving a little film of its
-  // own, which the visitor then had to sit through on the way back from every
-  // return to the landing. The gate is a mark with the reel inside it now, and
-  // fading that off the gallery is the one move the site already had, in
-  // reverse (see returnToLanding): the rail and the teasers are behind it from
-  // the first frame, laid out and textured, and the gate simply stops being in
-  // front of them.
-  const chooseStart = useCallback(() => {
-    if (splashHiding) return;
-    go({ portfolio: true, slug: null });
-    engine.reset();
-    splashOpenRef.current = false;
-    setSplashHiding(true);
-    // `started` unmounts the gate and wakes the teaser video, so it waits for
-    // the fade it would otherwise cut short.
-    clearTimeout(splashTimer.current);
-    splashTimer.current = setTimeout(() => setStarted(true), SPLASH_FADE);
-  }, [engine, go, splashHiding]);
+  // It used to be a *gate* answered by a button: a full-page plate over the
+  // portfolio, which faded off it when the Portfolio pill was clicked, and
+  // before that slid the whole panel home from the window's edge. The work
+  // is not behind the landing any more, it is under it, so there is nothing
+  // to reveal and nothing to dismiss — only a distance to travel. `end`
+  // commits the travel and locks it; the loop eases the rest.
+  const goToWork = useCallback(() => {
+    // Nothing to push: the work shares the landing's address, because it is
+    // the same page one viewport down. The count still wants to know, so it
+    // is an event instead of a page view — see lib/analytics.
+    go({ slug: null });
+    // The pill was under the cursor and is about to ride away from it.
+    setNavHover(false);
+    page.end();
+    wakePage();
+  }, [go, page, wakePage]);
 
-  // The menu logo, tapped: back to the landing, which fades in over the
-  // gallery. Nothing is torn down or rearmed behind it — the gallery stays
-  // exactly as it was, which is what lets the way back in be this same fade
-  // run the other way.
+  // The navbar's logo: back to the top of the landing. The one way back, by
+  // design — the wheel belongs to the gallery, so there is no gesture that
+  // could mean "up". Nothing is torn down behind it: the work stays exactly
+  // as it was, one viewport below, which is what makes this the journey down
+  // run backwards.
   const returnToLanding = useCallback(() => {
-    if (openedRef.current || splashOpenRef.current) return;
-    go({ portfolio: false, slug: null, panel: null });
+    if (openedRef.current) {
+      openedRef.current = false;
+      setOpened(false);
+    }
+    go({ slug: null, panel: null });
     gridOpenRef.current = false;
     setFiltersOpen(false);
     setSelectedTags([]);
-    splashOpenRef.current = true;
-    setInfoHover(false);
-    setLogoHeld(false);
-    // Mount hidden, then fade in on the next frame (AgentIntro's opacity
-    // transition needs a frame at 0 to run from).
-    setSplashHiding(true);
-    setStarted(false);
-    clearTimeout(splashTimer.current);
-    requestAnimationFrame(() =>
-      requestAnimationFrame(() => setSplashHiding(false)),
-    );
-  }, [go]);
+    setNavHover(false);
+    page.home();
+    wakePage();
+  }, [go, page, wakePage]);
 
   // --- the filter view ----------------------------------------------------
   const closeFilters = useCallback(() => {
@@ -323,12 +356,11 @@ export default function PortfolioApp({
     setFiltersOpen(false);
   }, []);
   const openFilters = useCallback(() => {
-    if (openedRef.current || splashOpenRef.current) return;
+    if (openedRef.current || !atWorkRef.current) return;
     // Whatever the pointer was over when the rail slid away, it is not over
     // it now — and a latched hover would leave the warp running over the
     // grid for as long as the cursor sat still.
-    setInfoHover(false);
-    setLogoHeld(false);
+    setNavHover(false);
     gridScroll.reset();
     gridOpenRef.current = true;
     setFiltersOpen(true);
@@ -364,19 +396,20 @@ export default function PortfolioApp({
     gridScroll.reset();
   }, [tagKey, engine, gridScroll]);
 
-  // The title layer only exists while there is a grid, so its frame loop
-  // isn't running the rest of the time — but it has to outlive the close by
-  // the length of the morph, or the names would vanish before the teasers
-  // they belong to have left their cells.
+  // The title layer exists while there is something for it to name — the
+  // grid's cells, or the teasers in an open project's column — so its frame
+  // loop isn't running the rest of the time. It has to outlive either close
+  // by the length of that move, or the names would vanish before the teasers
+  // they belong to have left.
   const [gridMounted, setGridMounted] = useState(false);
   useEffect(() => {
-    if (filtersOpen) {
+    if (filtersOpen || opened) {
       setGridMounted(true);
       return;
     }
     const t = setTimeout(() => setGridMounted(false), 1400);
     return () => clearTimeout(t);
-  }, [filtersOpen]);
+  }, [filtersOpen, opened]);
 
   // Escape leaves the filter view. The close X is at the end of the tag row
   // and a long enough list puts it below the fold on a phone, so the panel
@@ -540,18 +573,25 @@ export default function PortfolioApp({
       clearTimeout(routeTimer.current);
       applyPanel(route.panel);
 
-      if (!route.portfolio) {
+      const slug = route.slug;
+
+      // `/` says only "no project open". It cannot say whether the visitor
+      // is on the landing or down at the work, because the two share it — so
+      // a pop to it closes whatever is open and leaves the page exactly
+      // where it stands. Going back up is the logo's job, and only the
+      // logo's.
+      if (!slug && atWorkRef.current) {
         if (openedRef.current) closeProject();
-        returnToLanding();
         return;
       }
 
-      const slug = route.slug;
-
-      if (splashOpenRef.current) {
-        chooseStart();
+      // Still up on the landing: travel down first. A project named in the
+      // address opens once the page has arrived — over a portfolio that is
+      // on screen, rather than over one still coming up.
+      if (!atWorkRef.current) {
+        goToWork();
         if (slug) {
-          routeTimer.current = setTimeout(() => openSlug(slug), SPLASH_FADE);
+          routeTimer.current = setTimeout(() => openSlug(slug), 900);
         }
         return;
       }
@@ -559,7 +599,7 @@ export default function PortfolioApp({
       if (slug) openSlug(slug);
       else if (openedRef.current) closeProject();
     },
-    [applyPanel, chooseStart, closeProject, openSlug, returnToLanding],
+    [applyPanel, goToWork, closeProject, openSlug, returnToLanding],
   );
 
   // Back and forward. That entry is already in the stack, so nothing here may
@@ -602,31 +642,60 @@ export default function PortfolioApp({
     let dragging = false; // threshold crossed — suppress clicks
     let axis: "x" | "y" = "y"; // locked drag axis (horizontal is touch-only)
     let downOnGallery = false;
-
     const THRESHOLD = 4;
+    const overGallery = (t: EventTarget | null) =>
+      !!galleryRef.current && galleryRef.current.contains(t as Node);
 
+    // One wheel, two places it can go: the grid, while the filters are up,
+    // or the gallery's own strip. An open project takes neither — the sheet
+    // scrolls itself.
+    //
+    // Never the page. A wheel on the landing used to move the page down on to
+    // the work, which meant the same gesture was both "go to the portfolio"
+    // and "read the portfolio": a notch on the landing scrolled the teasers
+    // of a gallery nobody had arrived at yet. The journey has its own control
+    // now (the bar's Portfolio button), and on the landing a wheel does
+    // nothing at all.
     const onWheel = (e: WheelEvent) => {
-      if (openedRef.current || infoOpenRef.current || splashOpenRef.current)
-        return;
+      if (infoOpenRef.current) return;
       // The window swallows wheels to drive the gallery, so the one place on
       // the page with a scrollbar of its own — the tag list, when there are
       // more tags than the rail is tall — has to be let through.
       if ((e.target as Element | null)?.closest?.("[data-filter-scroll]"))
         return;
-      e.preventDefault();
       const delta =
         e.deltaMode === 1
           ? e.deltaY * 16
           : e.deltaMode === 2
             ? e.deltaY * window.innerHeight
             : e.deltaY;
+      // On the landing there is nothing under the wheel to move.
+      if (!atWorkRef.current) return;
+      // With a project open the region is two scrollers side by side: the
+      // teaser column answers a wheel over itself, and everything else is
+      // the project sheet's own (it listens for its own wheel, eased — see
+      // lib/useSmoothScroll), so this stands out of the way rather than
+      // swallowing it.
+      if (openedRef.current) {
+        if (overGallery(e.target)) {
+          e.preventDefault();
+          engine.input(delta);
+        }
+        return;
+      }
+      e.preventDefault();
       if (gridOpenRef.current) gridScroll.input(delta);
       else engine.input(delta);
     };
 
     const onPointerDown = (e: PointerEvent) => {
-      if (openedRef.current || infoOpenRef.current || splashOpenRef.current)
-        return;
+      if (infoOpenRef.current) return;
+      // The landing answers no gesture: the page is moved by name or not at
+      // all.
+      if (!atWorkRef.current) return;
+      // With a project open only the teaser column takes a drag; the sheet
+      // beside it scrolls natively.
+      if (openedRef.current && !overGallery(e.target)) return;
       // A drag inside the tag list is that list's own scroll, not the
       // gallery's — otherwise flicking through the tags takes the grid with
       // it, which on touch is the only way to reach the ones further down.
@@ -635,8 +704,7 @@ export default function PortfolioApp({
       active = true;
       dragging = false;
       axis = "y";
-      downOnGallery =
-        !!galleryRef.current && galleryRef.current.contains(e.target as Node);
+      downOnGallery = overGallery(e.target);
       startX = e.clientX;
       startY = e.clientY;
       lastX = e.clientX;
@@ -687,8 +755,28 @@ export default function PortfolioApp({
         else engine.release(flingVelocity * FLING_MULTIPLIER);
         document.body.style.cursor = "";
         document.body.classList.remove("cursor-drag");
-      } else if (allowOpen && downOnGallery && !openedRef.current) {
-        if (gridOpenRef.current) {
+      } else if (allowOpen && downOnGallery && atWorkRef.current) {
+        if (openedRef.current) {
+          // The open project's column shows a dozen teasers at once, so a
+          // tap means the one under the finger rather than the one in the
+          // middle. The strip is evenly pitched and the engine's position
+          // is in the same px, so this is arithmetic rather than a hit
+          // test — unlike the grid below, where the cells are bent and
+          // swirled and the question is which cell.
+          const box = galleryRef.current?.getBoundingClientRect();
+          const sp = engine.spacing;
+          const list = itemsRef.current;
+          if (box && sp > 0 && list.length) {
+            const rel = lastY - (box.top + box.height / 2);
+            const raw = Math.round((engine.current + rel) / sp);
+            const n = list.length;
+            goToProject(
+              engine.bounded
+                ? Math.min(n - 1, Math.max(0, raw))
+                : ((raw % n) + n) % n,
+            );
+          }
+        } else if (gridOpenRef.current) {
           // In the grid a tap means the cell under it, not the centre one.
           const slot = hitRef.current?.(lastX, lastY);
           if (slot != null) openFromGrid(slot);
@@ -714,7 +802,16 @@ export default function PortfolioApp({
       document.body.style.cursor = "";
       document.body.classList.remove("cursor-drag");
     };
-  }, [engine, gridScroll, openProject, openFromGrid, isTouch]);
+  }, [
+    engine,
+    gridScroll,
+    page,
+    wakePage,
+    openProject,
+    openFromGrid,
+    goToProject,
+    isTouch,
+  ]);
 
   const ready = !!viewport && !!allItems;
 
@@ -765,7 +862,7 @@ export default function PortfolioApp({
       !overGallery ||
       openedRef.current ||
       infoOpenRef.current ||
-      splashOpenRef.current ||
+      !atWorkRef.current ||
       // The grid has no one active teaser, so a pill naming one would name
       // the wrong project wherever the cursor happened to be.
       gridOpenRef.current;
@@ -824,20 +921,141 @@ export default function PortfolioApp({
     };
   }, [engine, isTouch, ready]);
 
+  // ---- The page itself ---------------------------------------------------
+  //
+  // The landing and the work are two fixed layers one viewport apart, and the
+  // navbar is a third that rides between them. All three are placed from a
+  // single number by a single loop, which is the whole of the site's scroll:
+  //
+  //   landing   translateY(-y)
+  //   work      translateY(-y)   (its own top is one landing down)
+  //   navbar    translateY(max(0, navRest - y))
+  //
+  // So the bar rises with the landing and then simply stops, and the work
+  // arrives flush underneath it. The travel is the landing's height less the
+  // docked bar, which is exactly the distance that takes the landing off the
+  // window and brings the work's top to the bar's bottom edge — one number,
+  // and nothing in the three layers has to agree about anything else.
+  //
+  // Written imperatively for the usual reason: this is a gesture, and a React
+  // render per frame of it would be a render of the R3F scene inside the
+  // landing and of the gallery's whole tree. The four pieces of state the
+  // loop does set — docked, near, arrived — each flip once per journey, and
+  // are compared against a ref so they cost one render each and not sixty.
+  const edge = viewport ? landingEdge(viewport.width) : 0;
+  const navRest = viewport
+    ? Math.max(0, viewport.height - edge - navH)
+    : 0;
+  const pageMax = viewport ? Math.max(1, viewport.height - navH) : 1;
+  const stuckRef = useRef(initialInPortfolio);
+  const nearRef = useRef(initialInPortfolio);
+  const seeded = useRef(false);
+
+  useLayoutEffect(() => {
+    if (!ready || !viewport) return;
+    page.setMax(pageMax);
+    // An address that named the work arrives there, with no journey to watch:
+    // someone sent a link to the portfolio should land on it.
+    if (!seeded.current) {
+      seeded.current = true;
+      if (initialInPortfolio) page.jumpToEnd();
+    }
+
+    let raf = 0;
+    const write = () => {
+      const y = page.current;
+      if (landingRef.current)
+        landingRef.current.style.transform = `translateY(${-y}px)`;
+      if (workRef.current)
+        workRef.current.style.transform = `translateY(${-y}px)`;
+      if (navOuterRef.current)
+        navOuterRef.current.style.transform = `translateY(${Math.max(
+          0,
+          navRest - y,
+        )}px)`;
+      introFxRef.current?.(y / pageMax);
+    };
+
+    const tick = () => {
+      page.update();
+      write();
+
+      // The bar is docked a little before the travel ends — the last of the
+      // stroke's inset is still sliding away — so this is its own question,
+      // asked of the bar's position and not of the page's.
+      const isStuck = navRest - page.current <= 0.5;
+      if (isStuck !== stuckRef.current) {
+        stuckRef.current = isStuck;
+        setStuck(isStuck);
+      }
+      // Waking the teasers takes a moment, so it is asked for on the way
+      // rather than on arrival; and let go of well before the landing is
+      // back, so a visitor who returns and leaves again doesn't restart it.
+      const p = page.progress;
+      const near = nearRef.current ? p > WORK_FAR : p > WORK_NEAR;
+      if (near !== nearRef.current) {
+        nearRef.current = near;
+        setWorkNear(near);
+      }
+      // Arrived: the page has stopped, the wheel belongs to the gallery, and
+      // the address says so.
+      const here = page.locked && page.settled;
+      if (here !== atWorkRef.current) {
+        atWorkRef.current = here;
+        setAtWork(here);
+        if (here) reachedWork();
+      }
+
+      if (page.settled) {
+        raf = 0;
+        return;
+      }
+      raf = requestAnimationFrame(tick);
+    };
+
+    // Before paint, so a resize or a deep link is already in place.
+    write();
+    const wake = () => {
+      if (!raf) raf = requestAnimationFrame(tick);
+    };
+    wakePageRef.current = wake;
+    if (!page.settled) wake();
+    return () => {
+      if (wakePageRef.current === wake) wakePageRef.current = null;
+      cancelAnimationFrame(raf);
+    };
+  }, [ready, viewport, page, pageMax, navRest, initialInPortfolio, go]);
+
   // Animate open/close every frame: resize the canvas DOM and slide the menu
   // imperatively, easing the shared `anim.t`. Resizing the canvas per frame
   // forces R3F to re-measure each frame, so the plane dimensions (and camera
   // frustum) animate smoothly instead of jumping when the observer catches up.
   useLayoutEffect(() => {
     if (!viewport) return;
-    const { width, height, isLandscape } = viewport;
+    const { width, isLandscape } = viewport;
+    // Everything here is in the work's *region*, which is the window less the
+    // docked navbar — not the window. The region is placed as a whole by the
+    // page loop; these rects divide it up.
+    const height = Math.max(1, viewport.height - navH);
     // The rail is a quarter of the window plus whatever inset a wide display
     // earns, so the canvas is simply what's left — not a fixed three quarters.
     const rail = railWidth(width, isLandscape);
     const closed = isLandscape
       ? { left: rail, top: 0, width: width - rail, height }
       : { left: 0, top: 0, width, height: height * 0.6 };
-    const open = { left: 0, top: 0, width, height };
+    // Opening narrows the gallery to a column at the left of the region,
+    // uncovering the project that has been sitting behind it. The teasers
+    // keep their resting sizing inside it (see Gallery), so the column shows
+    // the open project with as many of its neighbours as fit — which is what
+    // the strip along the bottom of the sheet used to be for.
+    //
+    // Portrait has no column to narrow to, so the gallery slides out the way
+    // the list does. Its box keeps the size it had, since nothing is going to
+    // be seen in it and a resize is the expensive part.
+    const col = teaserColumn(width, isLandscape);
+    const open = isLandscape
+      ? { left: 0, top: 0, width: col, height }
+      : { left: -width, top: 0, width, height: height * 0.6 };
     const target = opened ? 1 : 0;
     const mix = (a: number, b: number, e: number) => a + (b - a) * e;
 
@@ -857,24 +1075,53 @@ export default function PortfolioApp({
           ? `translateX(${-e * 100}%)`
           : `translateY(${e * 100}%)`;
       }
+      // The project rides the gallery's right edge. Its box is already where
+      // it will come to rest — against the open column — and this slides it
+      // out to the right by however much of that column is still gallery, so
+      // its left edge *is* the gallery's right edge on every frame of the
+      // move. At rest closed that puts it exactly one region to the right:
+      // off the side of the site, which is where it waits.
+      //
+      // A slide, not a reveal. It used to sit still behind the gallery and
+      // be uncovered as the gallery narrowed, which from the front reads as
+      // the project fading up through the teasers — two planes occupying one
+      // rectangle, with no sense of where the thing came from. Translated
+      // rather than re-laid-out so the sheet keeps one width throughout and
+      // nothing inside it reflows for the length of the move.
+      const pr = projRef.current;
+      if (pr) {
+        const right = mix(
+          closed.left + closed.width,
+          open.left + open.width,
+          e,
+        );
+        pr.style.transform = `translateX(${right - open.left - open.width}px)`;
+      }
       // Publish the live size so the WebGL scene scales its planes to match.
       anim.w = w;
       anim.h = h;
     };
 
-    // The sheet waits on this rather than on a timer, so the content never
-    // appears over a teaser still growing behind it — the ease is frame-based,
-    // so its real duration moves with the refresh rate and with any change to
-    // the easing constant.
     const settle = () => {
       anim.animating = false;
-      setExpandDone(target === 1);
     };
 
     let raf = 0;
+    // A timed curve, not a chase. A chase closes a share of the gap each
+    // frame: it is at its fastest the instant it starts and then crawls, so
+    // the teasers leapt to their new size and the last tenth of the move was
+    // the part anyone had time to look at — the opposite shape to what this
+    // is, which is a room rearranging itself. OPEN_EASE is still at both ends
+    // and spends its speed in the middle, and the whole move is a duration
+    // that can simply be lengthened.
+    const from = anim.t;
+    const span = Math.abs(target - from);
+    const dur = Math.max(1, OPEN_MS * span);
+    const t0 = performance.now();
     const tick = () => {
-      anim.t += (target - anim.t) * 0.17;
-      if (Math.abs(target - anim.t) < 0.001) anim.t = target;
+      const k = Math.min(1, (performance.now() - t0) / dur);
+      anim.t = from + (target - from) * OPEN_EASE(k);
+      if (k >= 1) anim.t = target;
       apply(anim.t);
       if (anim.t !== target) {
         raf = requestAnimationFrame(tick);
@@ -885,7 +1132,6 @@ export default function PortfolioApp({
     apply(anim.t); // sync immediately (first mount + resize-while-open)
     if (anim.t !== target) {
       anim.animating = true;
-      setExpandDone(false);
       raf = requestAnimationFrame(tick);
     } else {
       settle();
@@ -894,107 +1140,156 @@ export default function PortfolioApp({
     // `ready` is included so this re-runs once the gallery div is actually
     // rendered (the component returns null until data + viewport are ready),
     // otherwise the canvas would never get its imperative size.
-  }, [opened, viewport, anim, ready]);
-
-  // Only the first arrival waits: prev/next and the strip's own thumbs change
-  // the project without touching `opened` or `expandDone`, so the strip stays
-  // up while browsing. Closing drops it straight away.
-  useEffect(() => {
-    if (!opened || !expandDone) {
-      setStripUp(false);
-      return;
-    }
-    const t = setTimeout(() => setStripUp(true), STRIP_DELAY_MS);
-    return () => clearTimeout(t);
-  }, [opened, expandDone]);
+  }, [opened, viewport, navH, anim, ready]);
 
   if (!viewport || !allItems) return null;
 
   const { width, height, isLandscape } = viewport;
 
-  // Post-process shows while hovering the pills (non-touch only) or with a
-  // modal open.
-  const halftone = (!isTouch && infoHover) || infoModal !== null || logoHeld;
+  // The psychedelic post-process: while a nav link is under the cursor over
+  // the work (non-touch only), or with a panel open. On the landing the same
+  // hover warps the reel inside the mark instead — see AgentIntro — so the
+  // two surfaces answer the hand in their own way.
+  const halftone = (!isTouch && navHover && atWork) || infoModal !== null;
 
   // Menu docks in its corner; the open-project animation slides it off via
-  // transform (see the layout effect).
+  // transform (see the layout effect). Measured in the work's own region —
+  // the window less the docked navbar — not in the window.
+  const regionH = Math.max(1, height - navH);
   const rail = railWidth(width, isLandscape);
+  // Where the project begins: the right-hand edge of the teaser column, and
+  // so also the left edge of the row of buttons that belong to it.
+  const teaserCol = teaserColumn(width, isLandscape);
   const menuRect = isLandscape
-    ? { left: 0, top: 0, width: rail, height }
-    : { left: 0, top: height * 0.6, width, height: height * 0.4 };
+    ? { left: 0, top: 0, width: rail, height: regionH }
+    : { left: 0, top: regionH * 0.6, width, height: regionH * 0.4 };
 
   return (
     <main
-      className="relative w-full overflow-hidden bg-[#070707] text-white"
+      className="relative w-full overflow-hidden bg-white text-black"
       style={{ height }}
     >
-      <div className="absolute inset-0">
-        <div ref={menuRef} className="absolute" style={menuRect}>
-          <Menu
-            items={items}
-            totalCount={everything.length}
-            isLandscape={isLandscape}
-            viewport={viewport}
-            engine={engine}
-            onSelectItem={selectItem}
-            onStepItem={stepItem}
-            onOpenInfo={openInfo}
-            onOpenReel={openReel}
-            onInfoHover={setInfoHover}
-            onHome={returnToLanding}
-            onLogoHold={setLogoHeld}
-            filtersOpen={filtersOpen}
-            filterTags={filterTags}
-            selectedTags={selectedTags}
-            onOpenFilters={openFilters}
-            onCloseFilters={closeFilters}
-            onToggleTag={toggleTag}
-            onResetTags={resetTags}
-          />
-        </div>
+      {/* The work, one landing below the landing. It is laid out and
+          textured from the first frame — nothing about it waits on the
+          visitor arriving, which is exactly what lets the move down on to it
+          be a move rather than a load. Its height is the window less the
+          docked navbar, so when the travel ends it sits flush under the bar
+          with nothing left over. */}
+      <div
+        ref={workRef}
+        data-work
+        className="fixed left-0 z-10 w-full"
+        style={{ top: height, height: regionH, willChange: "transform" }}
+      >
+        <div className="absolute inset-0 overflow-hidden">
+          {/* The project. It is laid out where it will come to rest — against
+              the right edge of the open teaser column — and parked one whole
+              region to the right of that, off the side of the site, until a
+              teaser is clicked. Then it slides in, its left edge tracking the
+              gallery's right edge as the gallery narrows to the column, so
+              the two move as one thing: the strip gives up the width and the
+              project takes it.
 
-        {/* No fade of its own: the gate in front of it is what fades, and a
-            second crossfade underneath only washed the first one out. The
-            backing stays the page's own gray, so a frame where a texture is
-            not yet uploaded is gray rather than transparent. */}
-        <div
-          ref={galleryRef}
-          className="absolute touch-none overflow-hidden bg-[#070707]"
-        >
-          <div className="h-full w-full">
-            <Gallery
-              items={everything}
-              order={order}
-              isLandscape={isLandscape}
-              engine={engine}
+              It used to sit still behind the gallery and be uncovered as the
+              gallery narrowed. The geometry was the same, but from the front
+              that reads as the project fading up *through* the teasers rather
+              than arriving from anywhere. The slide is written imperatively in
+              the open/close loop beside the gallery's own box — see `apply` —
+              which is also why the box has `right: 0` rather than a width: a
+              transform doesn't disturb the layout, so the sheet keeps one
+              width for the whole move and nothing inside it reflows.
+
+              `overflow-hidden` on the region above is what keeps the parked
+              sheet off the page. First in source order and with no z-index of
+              its own, so the gallery and the list still cover it exactly on
+              the frames where they overlap. */}
+          <div
+            ref={projRef}
+            className="absolute"
+            style={{
+              left: teaserCol,
+              top: 0,
+              right: 0,
+              bottom: 0,
+              willChange: "transform",
+            }}
+          >
+            <ProjectModal
+              project={activeProject}
               opened={opened}
-              anim={anim}
-              // Dormant behind the splash and in the grid — a page of cells
-              // has no one active teaser, and nothing should stream while the
-              // gallery is covered.
-              visible={started && !filtersOpen}
-              gridOpen={filtersOpen}
-              gridScroll={gridScroll}
-              hitRef={hitRef}
-              labelRef={labelRef}
-              onIndexChange={(slot) => {
-                activeIdRef.current = itemsRef.current[slot]?.id ?? null;
-                repaintTip.current?.();
-              }}
-              onReady={setGalleryCanvas}
+              height={regionH}
             />
           </div>
 
-          {/* Real WebGL post-process: samples the rendered gallery and warps it
+          <div ref={menuRef} className="absolute z-20" style={menuRect}>
+            <Menu
+              items={items}
+              isLandscape={isLandscape}
+              viewport={viewport}
+              height={menuRect.height}
+              engine={engine}
+              onSelectItem={selectItem}
+              onStepItem={stepItem}
+              filtersOpen={filtersOpen}
+              filterTags={filterTags}
+              selectedTags={selectedTags}
+              onCloseFilters={closeFilters}
+              onToggleTag={toggleTag}
+              onResetTags={resetTags}
+            />
+          </div>
+
+          {/* The teasers' own field. The backing is the page's own near-white,
+              so a frame where a texture has not yet uploaded is that rather
+              than transparent. */}
+          <div
+            ref={galleryRef}
+            className="absolute z-10 touch-none overflow-hidden bg-[#F8F8F8]"
+          >
+            <div className="h-full w-full">
+              <Gallery
+                items={everything}
+                order={order}
+                isLandscape={isLandscape}
+                engine={engine}
+                opened={opened}
+                // Which teaser the column's mark points at: the project that
+                // is open, not the one the column is centred on. The two
+                // part company as soon as anyone scrolls the column.
+                openIndex={
+                  activeProject
+                    ? everything.findIndex((p) => p.slug === activeProject.slug)
+                    : -1
+                }
+                anim={anim}
+                // Dormant while the work is still off the bottom of the window
+                // and in the grid — a page of cells has no one active teaser,
+                // and nothing should stream while nothing is looking at it.
+                visible={workNear && !filtersOpen}
+                gridOpen={filtersOpen}
+                gridScroll={gridScroll}
+                hitRef={hitRef}
+                labelRef={labelRef}
+                onIndexChange={(slot) => {
+                  activeIdRef.current = itemsRef.current[slot]?.id ?? null;
+                  repaintTip.current?.();
+                }}
+                onReady={setGalleryCanvas}
+              />
+            </div>
+
+            {/* Real WebGL post-process: samples the rendered gallery and warps it
               (swirl + domain-warp displacement + chromatic aberration +
               psychedelic recolor). Ramps in on Resumé/Contact hover or while
               their modal is open; only runs its shader loop while active. */}
-          <PsychedelicFX active={halftone} source={galleryCanvas} />
+            <PsychedelicFX active={halftone} source={galleryCanvas} />
 
-          {/* The project names under the grid's cells — DOM over the canvas,
+            {/* The project names: under the grid's cells, and under the
+              teasers in an open project's column. DOM over the canvas,
               positioned from the scene. Last inside the gallery box, so it
               paints over both the teasers and the post-process. */}
-          {gridMounted && <GridLabels items={everything} layout={labelRef} />}
+            {gridMounted && <GridLabels items={everything} layout={labelRef} />}
+          </div>
         </div>
       </div>
 
@@ -1002,31 +1297,25 @@ export default function PortfolioApp({
           it (non-touch only). */}
       {!isTouch && <Cursor tooltipRef={tooltipRef} />}
 
-      {/* Scrollable project content overlay — below the close button (z-50). */}
-      <ProjectModal
-        project={activeProject}
-        opened={opened}
-        expandDone={expandDone}
-        height={height}
-      />
+      {/* The way out and the way on, in a row at the top left of the
+          project's own region — against the teaser column's edge, with the
+          scroll hint opposite it at the top right, so the project is framed
+          by its two controls rather than by one column down an edge.
 
-      {/* The way out and the way on, in one column at the top right.
-          Back used to sit on the other side with the two portfolio pills
-          under it; with the portfolios gone there was one button left on an
-          otherwise empty edge, and the sheet's copy was inset to clear a
-          column that no longer held anything. It leads this stack now, and
-          takes the same shape as the pair below it — a circle that opens
-          into a pill on hover to say what it does.
-
-          Each expands circle-to-pill to reveal its label after the icon,
-          opening exactly as wide as the label: the label sits in a grid
-          column that animates from 0fr to 1fr, which (unlike a width
+          A row, where it was a column: a column down the left of a region
+          that starts 200px in would have run down the middle of the page.
+          Each expands circle-to-pill on hover to reveal its label after the
+          icon, opening exactly as wide as the label — the label sits in a
+          grid column that animates from 0fr to 1fr, which (unlike a width
           transition) tracks the text's real width, so the condensed face
-          doesn't leave a tail of empty pill. Only the shape animates — these
-          don't invert colour on hover. */}
+          doesn't leave a tail of empty pill. The ones to its right are
+          moved along by that, which is what a row does. Only the shape
+          animates — these don't invert colour on hover. */}
       <div
-        className="fixed right-5 top-5 z-50 flex flex-col items-end gap-2 transition-opacity duration-300"
+        className="fixed z-50 flex items-center gap-2 transition-opacity duration-500"
         style={{
+          left: teaserCol + 20,
+          top: navH + 20,
           opacity: opened ? 1 : 0,
           pointerEvents: opened ? "auto" : "none",
         }}
@@ -1084,9 +1373,9 @@ export default function PortfolioApp({
             >
               {icon}
             </svg>
-            <span className="grid grid-cols-[0fr] transition-[grid-template-columns] duration-300 ease-out group-hover:grid-cols-[1fr] group-focus-visible:grid-cols-[1fr]">
+            <span className="grid grid-cols-[0fr] transition-[grid-template-columns] duration-700 ease-[cubic-bezier(0.65,0,0.2,1)] group-hover:grid-cols-[1fr] group-focus-visible:grid-cols-[1fr]">
               <span className="overflow-hidden">
-                <span className="block pl-2 text-[15px] font-medium opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100">
+                <span className="block pl-2 text-[15px] font-medium opacity-0 transition-opacity duration-500 group-hover:opacity-100 group-focus-visible:opacity-100">
                   {label}
                 </span>
               </span>
@@ -1095,36 +1384,59 @@ export default function PortfolioApp({
         ))}
       </div>
 
-      {/* Every project as a looping strip of teasers along the bottom, the
-          open one centred (z-50, beside the nav). */}
-      <ProjectStrip
-        items={items}
-        activeIndex={
-          activeProject
-            ? items.findIndex((it) => it.slug === activeProject.slug)
-            : -1
-        }
-        visible={opened && stripUp && items.length > 1}
-        isLandscape={isLandscape}
-        width={width}
-        height={height}
-        isTouch={isTouch}
-        onSelect={goToProject}
-      />
-
-      {/* Opening gate (z-80): ask for the work, then fade off it. It also
-          repeats the Resume/Contact links, so the popup sits above it at
-          z-90. */}
-      {!started && (
+      {/* The landing, at the top of the page. Always mounted: it is a place
+          on the page rather than an overlay over one, and the way back to it
+          is a scroll rather than a remount — which is what lets the work keep
+          its textures, its video decode and its scroll position through a
+          return. */}
+      <div
+        ref={landingRef}
+        className="fixed inset-x-0 top-0 z-20"
+        style={{ willChange: "transform" }}
+      >
         <AgentIntro
-          onChoose={chooseStart}
-          onOpenInfo={openInfo}
-          onOpenReel={openReel}
-          hiding={splashHiding}
           width={width}
           height={height}
+          navH={navH}
+          edge={edge}
+          // The landing's own reel runs until the page has settled on the
+          // work and starts again on the way back. Two streams overlap for
+          // the length of the journey, which is the price of neither of them
+          // starting in the frame it is first wanted.
+          reelOn={!atWork}
+          warp={!isTouch && navHover && !atWork}
+          fxRef={introFxRef}
         />
-      )}
+      </div>
+
+      {/* The one navbar: it rests in the landing's bottom band, rides up with
+          it, and docks at the top of the window over the work. The page loop
+          above owns where it is; this owns what is in it. */}
+      <SiteNav
+        outerRef={navOuterRef}
+        stuck={stuck}
+        gutter="px-12 sm:px-20 md:px-24"
+        width={width}
+        height={height}
+        isPhone={width < 640}
+        onHeight={setNavH}
+        totalCount={everything.length}
+        shownCount={items.length}
+        filtered={selectedTags.length > 0}
+        // Inert inside an open project: the filters take the project list's
+        // place, and there is no list on screen to take. Whatever is already
+        // applied still applies — the teaser column honours it.
+        filtersEnabled={atWork && !opened}
+        projectOpen={opened}
+        onOpenFilters={openFilters}
+        onResetTags={resetTags}
+        // The pill on the landing is the site's one way down on to the work.
+        onEnterWork={goToWork}
+        onOpenReel={openReel}
+        onOpenInfo={openInfo}
+        onHome={returnToLanding}
+        onLinkHover={setNavHover}
+      />
 
       {/* Resumé / Contact popup — above everything, including the splash. */}
       {infoModal && (

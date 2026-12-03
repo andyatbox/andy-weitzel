@@ -15,6 +15,13 @@ import { tagLabel } from "@/lib/tags";
  * arrow only says where it goes, which is back to the strip, and it is the
  * same arrow the open project uses to return to the gallery.
  *
+ * White, like the rail it slides over and everything else on the site. It
+ * was the one dark surface left — a tool laid over the work rather than part
+ * of it — and that reading cost more than it bought: the panel arrived as a
+ * black slab over a white column, which read as a modal rather than as the
+ * rail changing what it is showing. An *on* tag is still the inversion of an
+ * off one, just the other way up.
+ *
  * It is laid out by the menu rather than by itself — the pill sizes and the
  * left padding are passed in — because the two panels occupy the same
  * rectangle half a second apart, and anything measured twice drifts.
@@ -54,7 +61,7 @@ export default function FilterPanel({
   ];
   return (
     <div
-      className="flex h-full w-full flex-col bg-black p-5 min-[992px]:p-7"
+      className="flex h-full w-full flex-col bg-white text-black p-5 min-[992px]:p-7"
       style={{ paddingLeft: padLeft }}
     >
       <div className="mb-4 flex shrink-0 items-center justify-between gap-3">
@@ -62,7 +69,7 @@ export default function FilterPanel({
           type="button"
           onClick={onClose}
           aria-label="Back to the gallery"
-          className="flex shrink-0 items-center justify-center rounded-full border border-white/30 text-white transition-colors hover:border-white hover:bg-white hover:text-black"
+          className="flex shrink-0 items-center justify-center rounded-full border border-black/30 text-black transition-colors hover:border-black hover:bg-black hover:text-white"
           style={{ width: closeSize, height: closeSize }}
         >
           <svg
@@ -86,7 +93,7 @@ export default function FilterPanel({
           type="button"
           onClick={onReset}
           disabled={selected.length === 0}
-          className="inline-flex items-center rounded-full border border-white/30 font-medium text-white transition-colors hover:border-white/70 disabled:pointer-events-none disabled:opacity-35"
+          className="inline-flex items-center rounded-full border border-black/30 font-medium text-black transition-colors hover:border-black/70 disabled:pointer-events-none disabled:opacity-35"
           style={{ fontSize: pillSize, padding: `${pad[0]}px ${pad[1]}px` }}
         >
           Reset

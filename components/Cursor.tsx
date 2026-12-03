@@ -7,6 +7,7 @@ import { useEffect, useRef, type RefObject } from "react";
 // gallery tooltip sets when it shows a project's name.
 const INTERACTIVE = 'a, button, [role="button"], summary, label, select, [data-cursor="link"]';
 const DRAGGABLE = '.cursor-grab, [data-cursor="drag"]';
+const SLIDE = '[data-cursor="slide"]';
 const TEXT_ENTRY = 'input, textarea, [contenteditable="true"]';
 
 // Per-frame easing toward the pointer (0..1). Below 1 so the ring trails the
@@ -46,13 +47,15 @@ export default function Cursor({ tooltipRef }: { tooltipRef: RefObject<HTMLDivEl
     let seen = false;
     let raf = 0;
 
-    const setState = (state: "idle" | "link" | "drag" | "native") => {
+    const setState = (state: "idle" | "link" | "drag" | "slide" | "native") => {
       if (ring.dataset.state !== state) ring.dataset.state = state;
     };
 
     const classify = (t: Element | null) => {
       if (!t) return setState("idle");
       if (t.closest(TEXT_ENTRY)) return setState("native");
+      // Ahead of the link test: a video slide's overlay is a button too.
+      if (t.closest(SLIDE)) return setState("slide");
       if (t.closest(INTERACTIVE)) return setState("link");
       if (t.closest(DRAGGABLE)) return setState("drag");
       setState("idle");

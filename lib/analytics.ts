@@ -26,11 +26,10 @@ export const GA_ID = "G-X2D07YJG44";
  * because it is the thing you pass back through on the way to the next
  * project. The arrival counts; the way back does not.
  *
- * Everything else is a real move and counts, including one portfolio to
- * another, and a project to a project.
+ * Everything else is a real move and counts, including a project to a
+ * project.
  */
 export function isPageViewWorthy(prev: Route, next: Route): boolean {
-  if (prev.portfolio !== next.portfolio) return true;
   // Something is being opened, not closed.
   if (next.slug || next.panel) return true;
   // Nothing was open to close, so this is a move in its own right.
@@ -58,4 +57,18 @@ export function pageView(path: string, title: string) {
     page_title: title,
     page_location: window.location.origin + path,
   });
+}
+
+/**
+ * The visitor reached the work.
+ *
+ * An event rather than a page view, because the work has no address of its
+ * own any more (see lib/routes) and inventing one for the sake of the count
+ * would put a URL in the report that nothing can be linked to. This is the
+ * one move on the site that is worth knowing about and leaves no trace in
+ * the address bar.
+ */
+export function reachedWork() {
+  if (typeof window === "undefined" || !window.gtag) return;
+  window.gtag("event", "view_work");
 }

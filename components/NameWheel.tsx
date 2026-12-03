@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const WORDS = ["Andy Weitzel", "Creative Director"];
 const HOLD_MS = 3000;
@@ -36,12 +36,58 @@ const WIDEST = WORDS.reduce((a, b) => (b.length > a.length ? b : a));
 export default function NameWheel({
   className,
   style,
+  onSlack,
 }: {
   className?: string;
   style?: React.CSSProperties;
+  /**
+   * The room the box reserves beyond the first word — the widest word's
+   * width less the name's. Reported rather than derived by the caller,
+   * because only this component knows which words are in the wheel and at
+   * what tracking they are set; measuring them again outside would be the
+   * same two strings and the same type settings kept in step by hand.
+   *
+   * The phone's bar is what wants it: the lockup is centred there, and a box
+   * sized to "Creative Director" centres the name a half-slack to the left
+   * of where it looks like it should be.
+   */
+  onSlack?: (px: number) => void;
 }) {
   const [i, setI] = useState(0);
   const [animate, setAnimate] = useState(true);
+  const listRef = useRef<HTMLSpanElement>(null);
+
+  // Measured, not computed from `WIDEST`: that picks the longer *string*,
+  // which is a fair guess at the wider word and not its width.
+  //
+  // Measured off the words already on the wheel, with a Range, rather than
+  // from a hidden copy of them: each word is a `block`, so its own box is the
+  // full width of the wheel and says nothing, but the text inside it has the
+  // width wanted. A hidden row of copies would also be a second set of the
+  // same strings, and — being wider than the wheel it sits in — would hang
+  // out past the bar's gutter for anything walking the bar to trip over.
+  //
+  // Re-read on `fonts.ready`, or the first pass measures the fallback face.
+  useEffect(() => {
+    if (!onSlack) return;
+    const el = listRef.current;
+    if (!el) return;
+    const read = () => {
+      const kids = [...el.children].slice(0, WORDS.length);
+      if (kids.length < WORDS.length) return;
+      const w = kids.map((k) => {
+        const r = document.createRange();
+        r.selectNodeContents(k);
+        return r.getBoundingClientRect().width;
+      });
+      onSlack(Math.max(0, Math.max(...w) - w[0]));
+    };
+    read();
+    const ro = new ResizeObserver(read);
+    ro.observe(el);
+    void document.fonts?.ready.then(read);
+    return () => ro.disconnect();
+  }, [onSlack]);
 
   useEffect(() => {
     const id = setInterval(() => setI((n) => n + 1), HOLD_MS);
@@ -71,6 +117,7 @@ export default function NameWheel({
     <span className={`relative block ${className ?? ""}`} style={style}>
       {/* The full pair for assistive tech; the roll itself is decoration. */}
       <span className="sr-only">{WORDS.join(", ")}</span>
+
       {/* The strut: invisible, in flow, and the only thing here with a
           baseline. It also sets the width. */}
       <span
@@ -85,11 +132,12 @@ export default function NameWheel({
         className="absolute inset-0 block overflow-hidden"
       >
         <span
+          ref={listRef}
           className="block"
           style={{
             transform: `translateY(calc(-${LINE} * ${i}))`,
             transition: animate
-              ? "transform 0.55s cubic-bezier(0.7, 0, 0.2, 1)"
+              ? "transform 0.9s cubic-bezier(0.65, 0, 0.2, 1)"
               : "none",
             willChange: "transform",
           }}
