@@ -101,7 +101,6 @@ export default function AgentIntro({
   edge,
   reelOn,
   warp,
-  fxRef,
   entered,
   onEnter,
 }: {
@@ -121,16 +120,6 @@ export default function AgentIntro({
   onEnter: () => void;
   /** A nav link is under the cursor: the reel inside the mark warps. */
   warp: boolean;
-  /**
-   * Where the page hands in the scroll. Called every frame of the move down
-   * on to the work with its progress, 0 to 1, and the landing answers by
-   * shrinking the mark (and the reel inside it) and letting the note go.
-   *
-   * Imperative, and for the usual reason: a scale in React state is a render
-   * of this whole tree — and of the R3F scene inside it — on every frame of
-   * a gesture. Three transforms and an opacity is what it actually costs.
-   */
-  fxRef: React.MutableRefObject<((progress: number) => void) | null>;
 }) {
   // Held until the webfonts settle, so the wordmark doesn't reflow from the
   // fallback face mid-fade; capped so a stalled font can't strand the page.
@@ -256,35 +245,6 @@ export default function AgentIntro({
     height: markH + VIDEO_BLEED * 2,
   };
 
-  // --- what the scroll does to all this ----------------------------------
-  //
-  // The mark shrinks as the work comes up: moderately, so it reads as the
-  // landing receding rather than as a thing being animated. Three elements
-  // are scaled rather than one, because they are in three layers that cannot
-  // be nested — the reel's canvas is behind the plate, the tint is over the
-  // reel, and the mark is the hole in the plate — but all three are centred
-  // on the same point, so one `scale` about each centre keeps them in
-  // register.
-  const reelWrapRef = useRef<HTMLDivElement>(null);
-  const tintRef = useRef<HTMLDivElement>(null);
-  const markRef = useRef<HTMLDivElement>(null);
-  const MARK_SHRINK = 0.3;
-  useEffect(() => {
-    const apply = (p: number) => {
-      const s = 1 - MARK_SHRINK * Math.min(1, Math.max(0, p));
-      const t = `scale(${s.toFixed(4)})`;
-      if (reelWrapRef.current) reelWrapRef.current.style.transform = t;
-      if (tintRef.current)
-        tintRef.current.style.transform = `translate(-50%, -50%) ${t}`;
-      if (markRef.current)
-        markRef.current.style.transform = `translate(-50%, -50%) ${t}`;
-    };
-    fxRef.current = apply;
-    return () => {
-      if (fxRef.current === apply) fxRef.current = null;
-    };
-  }, [fxRef]);
-
   // A phone sets four readings on one line, so its figures are the smaller.
   const panelSize = isPhone
     ? "clamp(13px, 4vw, 20px)"
@@ -303,11 +263,8 @@ export default function AgentIntro({
       {/* The reel, in a box the size of the mark. The wrapper is a line of
           no height across the window at the mark's own centre: IntroCube
           centres its box on its container, so a container with nothing to
-          centre in puts it exactly there — and a scale on the wrapper then
-          has that same point as its origin, which is what keeps the three
-          layers in register as the page scrolls. */}
+          centre in puts it exactly there. */}
       <div
-        ref={reelWrapRef}
         className="absolute left-0 right-0"
         style={{ top: centerY, height: 0, ...markIn }}
       >
@@ -325,7 +282,6 @@ export default function AgentIntro({
           the only part of the reel anyone ever sees. */}
       <div
         aria-hidden
-        ref={tintRef}
         className="pointer-events-none absolute left-1/2 bg-black/20"
         style={{
           ...reelBox,
@@ -346,7 +302,6 @@ export default function AgentIntro({
         style={{ mixBlendMode: "screen" }}
       >
         <div
-          ref={markRef}
           className="absolute left-1/2"
           style={{
             width: markW,

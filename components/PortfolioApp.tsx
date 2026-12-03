@@ -175,10 +175,6 @@ export default function PortfolioApp({
   const landingRef = useRef<HTMLDivElement>(null);
   const workRef = useRef<HTMLDivElement>(null);
   const navOuterRef = useRef<HTMLDivElement>(null);
-  // The landing's answer to the scroll — it shrinks the mark and lets the
-  // note go. Published by AgentIntro so the loop can call it without a
-  // render; see the component.
-  const introFxRef = useRef<((progress: number) => void) | null>(null);
   // Kicks the page loop when it has stopped because nothing was moving.
   const wakePageRef = useRef<(() => void) | null>(null);
   const wakePage = useCallback(() => wakePageRef.current?.(), []);
@@ -977,7 +973,6 @@ export default function PortfolioApp({
           0,
           navRest - y,
         )}px)`;
-      introFxRef.current?.(y / pageMax);
     };
 
     const tick = () => {
@@ -1409,7 +1404,6 @@ export default function PortfolioApp({
           // starting in the frame it is first wanted.
           reelOn={!atWork}
           warp={!isTouch && navHover && !atWork}
-          fxRef={introFxRef}
           entered={entered}
           onEnter={enter}
         />

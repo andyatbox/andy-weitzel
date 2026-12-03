@@ -167,13 +167,10 @@ shared one before adding a `duration-*`.
   The weather and the bar run the full width in the same gutters
   (`px-12 sm:px-20 md:px-24`), so the landing's two rows start and end on
   the same two lines.
-  The scroll still reaches in: `fxRef` is called every frame of the journey
-  with its progress, and the landing answers by **shrinking the mark**
-  (`MARK_SHRINK`) so it reads as receding rather than as sliding away.
-  Three elements are scaled rather than one — the reel's canvas is behind
-  the plate, the tint is over the reel, and the mark is the hole in the
-  plate — but all three are centred on the same point, so one `scale` about
-  each centre keeps them in register. (That register is what `blend-test`
+  The journey does nothing to it: the mark, its reel and its tint ride up
+  with the section at one size. It used to shrink as the work came up
+  (`fxRef` / `MARK_SHRINK`). The three layers are still centred on one point,
+  which is what keeps them in register. (That register is what `blend-test`
   checks, and the only way to prove it is to diff two clipped screenshots.)
   It sits over **`IntroCube.tsx`** — the sizzle reel (HLS via
   `lib/hlsVideo.ts`) flat and cropped exactly as CSS `cover` would: a quad
