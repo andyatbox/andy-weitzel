@@ -672,7 +672,7 @@ shared one before adding a `duration-*`.
   teaser column (`teaserColumn` in `PortfolioApp`, about 200px) down its
   left. Inside it, `ProjectGallery` (the image/video slider),
   `ProjectPortableText`, `ProjectColumns` (the `columnsContent` groups from
-  Sanity: **1**, 2 or 3 columns, where **1 Column is not a column at all** —
+  Sanity, each with an optional plain-text `intro` set above its columns: **1**, 2 or 3 columns, where **1 Column is not a column at all** —
   it is a second body field, rendered at the sheet's own reading measure
   (`max-w-[75ch]`) with full-size type and image spacing, so an author can
   put running copy *after* a group without it inheriting the group's measure

@@ -181,6 +181,8 @@ export type GallerySlide = SanityImage | VideoSlide;
 export interface ColumnsGroup {
   /** "1" is a full-width body field rather than a column layout. */
   columns: "1" | "2" | "3";
+  /** Plain text set above the group's columns. */
+  intro?: string;
   column1?: PortableTextBlock[];
   column2?: PortableTextBlock[];
   column3?: PortableTextBlock[];
@@ -205,6 +207,7 @@ const PROJECT_QUERY = `*[_type == "project" && slug.current == $slug][0]{
   body[]{ ..., _type == "image" => { ..., asset-> } },
   columnsContent[]{
     columns,
+    intro,
     column1[]{ ..., _type == "image" => { ..., asset-> } },
     column2[]{ ..., _type == "image" => { ..., asset-> } },
     column3[]{ ..., _type == "image" => { ..., asset-> } }

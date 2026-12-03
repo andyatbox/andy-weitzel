@@ -4,6 +4,19 @@ import type { ColumnsGroup } from "@/lib/portfolios";
 import ProjectPortableText from "./ProjectPortableText";
 
 /**
+ * A group's own copy, above its columns and across them, at the sheet's
+ * reading measure. A plain text field, so the author's line breaks are kept.
+ */
+function Intro({ text }: { text?: string }) {
+  if (!text?.trim()) return null;
+  return (
+    <p data-reveal className="mx-auto mb-6 max-w-[75ch] whitespace-pre-line leading-relaxed">
+      {text}
+    </p>
+  );
+}
+
+/**
  * The project's column groups, from Sanity's `columnsContent`.
  *
  * Three shapes, and one of them is not a column at all: **1 Column** is a
@@ -26,6 +39,7 @@ export default function ProjectColumns({ groups }: { groups?: ColumnsGroup[] }) 
         if (group.columns === "1") {
           return (
             <div key={i} className="mx-auto max-w-[75ch]">
+              <Intro text={group.intro} />
               <ProjectPortableText value={group.column1} />
             </div>
           );
@@ -34,22 +48,24 @@ export default function ProjectColumns({ groups }: { groups?: ColumnsGroup[] }) 
         if (group.columns === "3") cols.push(group.column3);
         const three = group.columns === "3";
         return (
-          <div
-            key={i}
-            className={
-              three
-                ? "grid grid-cols-1 gap-4 md:grid-cols-3 md:gap-10"
-                : "grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-10"
-            }
-          >
-            {cols.map((col, j) => (
-              <div
-                key={j}
-                className={three ? "" : "flex flex-col items-center justify-center p-6"}
-              >
-                <ProjectPortableText value={col} compact />
-              </div>
-            ))}
+          <div key={i}>
+            <Intro text={group.intro} />
+            <div
+              className={
+                three
+                  ? "grid grid-cols-1 gap-4 md:grid-cols-3 md:gap-10"
+                  : "grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-10"
+              }
+            >
+              {cols.map((col, j) => (
+                <div
+                  key={j}
+                  className={three ? "" : "flex flex-col items-center justify-center p-6"}
+                >
+                  <ProjectPortableText value={col} compact />
+                </div>
+              ))}
+            </div>
           </div>
         );
       })}
