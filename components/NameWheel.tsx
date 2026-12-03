@@ -37,7 +37,10 @@ export default function NameWheel({
   className,
   style,
   onSlack,
+  running = true,
 }: {
+  /** False holds the first word, so the wheel never rolls mid-arrival. */
+  running?: boolean;
   className?: string;
   style?: React.CSSProperties;
   /**
@@ -90,9 +93,10 @@ export default function NameWheel({
   }, [onSlack]);
 
   useEffect(() => {
+    if (!running) return;
     const id = setInterval(() => setI((n) => n + 1), HOLD_MS);
     return () => clearInterval(id);
-  }, []);
+  }, [running]);
 
   // Landed on the clone: snap back to the real first word, mid-hold.
   useEffect(() => {

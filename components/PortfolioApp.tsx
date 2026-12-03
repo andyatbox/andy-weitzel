@@ -185,6 +185,10 @@ export default function PortfolioApp({
   // A nav link is under the cursor: on the landing the reel inside the mark
   // warps, on the work the gallery does. One hover, two answers.
   const [navHover, setNavHover] = useState(false);
+  // The page's arrival: set once, when the landing has everything it needs,
+  // and read by the landing and the navbar alike (see lib/entrance).
+  const [entered, setEntered] = useState(false);
+  const enter = useCallback(() => setEntered(true), []);
   const engineRef = useRef<ScrollEngine | null>(null);
   if (!engineRef.current) engineRef.current = new ScrollEngine();
   const engine = engineRef.current;
@@ -1406,6 +1410,8 @@ export default function PortfolioApp({
           reelOn={!atWork}
           warp={!isTouch && navHover && !atWork}
           fxRef={introFxRef}
+          entered={entered}
+          onEnter={enter}
         />
       </div>
 
@@ -1413,6 +1419,7 @@ export default function PortfolioApp({
           it, and docks at the top of the window over the work. The page loop
           above owns where it is; this owns what is in it. */}
       <SiteNav
+        entered={entered}
         outerRef={navOuterRef}
         stuck={stuck}
         gutter="px-12 sm:px-20 md:px-24"

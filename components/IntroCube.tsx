@@ -375,7 +375,10 @@ function IntroCube({
   visible,
   warp = false,
   box,
+  onReady,
 }: {
+  /** The reel has a frame to show. */
+  onReady?: () => void;
   /** False once the intro is dismissed; tears the stream down. */
   visible: boolean;
   /** The way in is under the cursor: the reel warps behind it. */
@@ -394,6 +397,9 @@ function IntroCube({
   box?: { width: number; height: number };
 }) {
   const texture = useReelTexture(visible);
+  useEffect(() => {
+    if (texture) onReady?.();
+  }, [texture, onReady]);
 
   return (
     <div
@@ -404,7 +410,7 @@ function IntroCube({
       style={{
         ...box,
         opacity: texture ? 1 : 0,
-        transition: "opacity 1.6s ease 160ms",
+        transition: "opacity 1s ease",
       }}
     >
       <Canvas

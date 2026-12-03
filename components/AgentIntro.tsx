@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import LogoMark from "./LogoMark";
 import IntroCube from "./IntroCube";
 import WeatherPanel from "./WeatherPanel";
 import type { Greeting } from "@/app/api/greeting/route";
+import { MARK_AT, MARK_MS, rise } from "@/lib/entrance";
 
 // The landing used to be a *gate*: a full-page plate at z-80 over the work,
 // with its own copy of the nav along the bottom and a Portfolio pill in the
@@ -24,6 +25,10 @@ import type { Greeting } from "@/app/api/greeting/route";
 // tab breaking its bottom rule. Both went when the scroll did: the note was
 // an instruction for a gesture that no longer does anything, and the stroke
 // was the thing the note needed to sit on.
+
+// The longest the arrival waits for the reel's first frame. Past it the page
+// comes in with the mark black and the film fades into it when it lands.
+const REEL_WAIT_MS = 2500;
 
 // The mark's own proportions (LogoMark's viewBox), which the reel's box and
 // the plate's hole both have to agree with.
@@ -97,6 +102,8 @@ export default function AgentIntro({
   reelOn,
   warp,
   fxRef,
+  entered,
+  onEnter,
 }: {
   width: number;
   height: number;
@@ -107,6 +114,11 @@ export default function AgentIntro({
   /** False once the page has settled on the work: the stream is torn down,
    *  since nothing is looking at it and the gallery has its own to run. */
   reelOn: boolean;
+  /** The arrival has begun. Owned by the page, since the navbar is part of
+   *  the same sequence. */
+  entered: boolean;
+  /** Everything the arrival waits on is in. */
+  onEnter: () => void;
   /** A nav link is under the cursor: the reel inside the mark warps. */
   warp: boolean;
   /**
@@ -157,11 +169,33 @@ export default function AgentIntro({
     };
   }, []);
 
-  // The mark is there from the first frame, black, and fills with film when
-  // the stream arrives — so only the two rows wait on anything. They are at
-  // the window's edges and the mark is centred between them, so nothing
-  // moves when they land and there is no arrival order to get right.
-  const revealed = fontsReady && greeting !== null;
+  // Nothing arrives until everything it is made of is here: the fonts, the
+  // weather, the navbar's measured height and a frame of the reel. Then it
+  // all comes in as one sequence (see lib/entrance).
+  const [reelReady, setReelReady] = useState(false);
+  const onReelReady = useCallback(() => setReelReady(true), []);
+  const [reelWaited, setReelWaited] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setReelWaited(true), REEL_WAIT_MS);
+    return () => clearTimeout(t);
+  }, []);
+  const ready =
+    fontsReady &&
+    greeting !== null &&
+    navH > 0 &&
+    // Off the landing (a link straight to a project) there is no reel to wait
+    // for.
+    (reelReady || reelWaited || !reelOn);
+  useEffect(() => {
+    if (!ready || entered) return;
+    // Two frames, so the hidden state has been painted and there is something
+    // to transition from.
+    let id = requestAnimationFrame(() => {
+      id = requestAnimationFrame(onEnter);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [ready, entered, onEnter]);
+
   const rowIn = (shown: boolean): React.CSSProperties => ({
     opacity: shown ? 1 : 0,
     transform: shown ? "none" : "translateY(8px)",
@@ -169,6 +203,12 @@ export default function AgentIntro({
       "opacity 1s cubic-bezier(0.65, 0, 0.2, 1), transform 1s cubic-bezier(0.65, 0, 0.2, 1)",
     pointerEvents: shown ? "auto" : "none",
   });
+  // The rise of the mark's three layers. Their fade is the veil's, below:
+  // opacity on any of them would isolate the plate's blend.
+  const markIn: React.CSSProperties = {
+    translate: rise(entered, MARK_AT, MARK_MS).translate,
+    transition: `translate ${MARK_MS}ms ease ${MARK_AT}ms`,
+  };
 
   // Anything to draw at the top at all.
   const hasPanel = !!(greeting && (greeting.place || greeting.weather));
@@ -269,9 +309,14 @@ export default function AgentIntro({
       <div
         ref={reelWrapRef}
         className="absolute left-0 right-0"
-        style={{ top: centerY, height: 0 }}
+        style={{ top: centerY, height: 0, ...markIn }}
       >
-        <IntroCube visible={reelOn} warp={warp && reelOn} box={reelBox} />
+        <IntroCube
+          visible={reelOn}
+          warp={warp && reelOn}
+          box={reelBox}
+          onReady={onReelReady}
+        />
       </div>
 
       {/* The reel's darkening tint, and the only one: the shader used to dim
@@ -286,6 +331,7 @@ export default function AgentIntro({
           ...reelBox,
           top: centerY,
           transform: "translate(-50%, -50%)",
+          ...markIn,
         }}
       />
 
@@ -307,11 +353,24 @@ export default function AgentIntro({
             height: markH,
             top: centerY,
             transform: "translate(-50%, -50%)",
+            ...markIn,
           }}
         >
           <LogoMark className="h-full w-full text-black" />
         </div>
       </div>
+
+      {/* The mark's fade in: a sheet of page lifting off it. Over the plate
+          rather than an opacity on it or on the reel, either of which would
+          cut the blend and turn the mark solid while it arrived. */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 bg-white"
+        style={{
+          opacity: entered ? 0 : 1,
+          transition: `opacity ${MARK_MS}ms ease ${MARK_AT}ms`,
+        }}
+      />
 
       {/* The copy, over the plate — positioned after it in source order
           rather than lifted above it with a z-index, which would isolate the
@@ -330,14 +389,14 @@ export default function AgentIntro({
             right: 0,
             top: edge,
             minHeight: navH,
-            ...rowIn(revealed && hasPanel),
+            ...rowIn(entered && hasPanel),
           }}
         >
           {greeting && hasPanel && (
             <WeatherPanel
               place={greeting.place}
               weather={greeting.weather}
-              shown={revealed}
+              shown={entered}
               size={panelSize}
             />
           )}

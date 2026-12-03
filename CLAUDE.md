@@ -220,6 +220,14 @@ shared one before adding a `duration-*`.
   id instead. The way-in button used to lean toward the cursor on a rAF lerp
   (`MagneticPill.tsx`); the pill lives in the bar now, the lean is
   `lib/magnetic.ts`, and that file is gone.
+- **`lib/entrance.ts`** — the landing arrives as **one sequence**: weather
+  cells, then the mark and reel, then the navbar left to right, all rising
+  the same 12px. Nothing starts until `entered` (set by `AgentIntro` once
+  fonts, weather, the bar's height and the reel's first frame are in, with a
+  cap on the reel). The mark fades by a **white veil lifting off it**, never
+  by opacity on the plate or the reel, which would cut the blend. The
+  navbar's items are each boxed in `Arrive`, and `NameWheel` holds its
+  first word until then.
 - **`components/SiteNav.tsx`** — the site's one navbar, and the only thing
   that moves the page. It rests in the landing's bottom band, rides up with
   it and docks at the top of the window over the work; `PortfolioApp`'s page

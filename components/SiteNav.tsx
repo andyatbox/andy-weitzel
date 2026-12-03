@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { NAV_AT, STEP_MS, rise } from "@/lib/entrance";
 import { useMagnetic } from "@/lib/magnetic";
 import LogoMark from "./LogoMark";
 import NameWheel from "./NameWheel";
@@ -100,7 +101,38 @@ function MagneticLink({
   );
 }
 
+/**
+ * One item's place in the page's arrival, left to right. A box around the
+ * control rather than styles on it, which already uses its own opacity and
+ * transition for hover.
+ */
+function Arrive({
+  on,
+  i,
+  className = "flex shrink-0",
+  children,
+}: {
+  on: boolean;
+  i: number;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <span
+      className={className}
+      style={{
+        ...rise(on, NAV_AT + i * STEP_MS),
+        pointerEvents: on ? undefined : "none",
+      }}
+    >
+      {children}
+    </span>
+  );
+}
+
 export interface SiteNavProps {
+  /** The page's arrival has begun; the bar's items come in on it. */
+  entered: boolean;
   /** Docked at the top of the window, over the work, rather than resting on
    *  the landing. */
   stuck: boolean;
@@ -151,6 +183,7 @@ export interface SiteNavProps {
 }
 
 export default function SiteNav({
+  entered,
   stuck,
   outerRef,
   gutter,
@@ -552,6 +585,7 @@ export default function SiteNav({
         className="font-medium tracking-tighter"
         style={{ fontSize: "1em", marginRight: -nameShift }}
         onSlack={setNameSlack}
+        running={entered}
       />
     </button>
   );
@@ -562,30 +596,36 @@ export default function SiteNav({
   // duplication this component exists to have removed.
   const quietAt = (size: string) => (
     <>
-      <MagneticLink
-        onClick={onOpenReel}
-        className={link}
-        size={size}
-        hover={hover}
-      >
-        Work Reel
-      </MagneticLink>
-      <MagneticLink
-        onClick={() => onOpenInfo("resume")}
-        className={link}
-        size={size}
-        hover={hover}
-      >
-        Resume
-      </MagneticLink>
-      <MagneticLink
-        onClick={() => onOpenInfo("contact")}
-        className={link}
-        size={size}
-        hover={hover}
-      >
-        Contact
-      </MagneticLink>
+      <Arrive on={entered} i={2}>
+        <MagneticLink
+          onClick={onOpenReel}
+          className={link}
+          size={size}
+          hover={hover}
+        >
+          Work Reel
+        </MagneticLink>
+      </Arrive>
+      <Arrive on={entered} i={3}>
+        <MagneticLink
+          onClick={() => onOpenInfo("resume")}
+          className={link}
+          size={size}
+          hover={hover}
+        >
+          Resume
+        </MagneticLink>
+      </Arrive>
+      <Arrive on={entered} i={4}>
+        <MagneticLink
+          onClick={() => onOpenInfo("contact")}
+          className={link}
+          size={size}
+          hover={hover}
+        >
+          Contact
+        </MagneticLink>
+      </Arrive>
     </>
   );
   const quiet = quietAt(linkSize);
@@ -658,35 +698,39 @@ export default function SiteNav({
                 transition: `transform ${PILL_MS}ms ${PILL_EASE}`,
               }}
             >
-              {lockup}
+              <Arrive on={entered} i={0}>
+                {lockup}
+              </Arrive>
               <button
                 type="button"
                 onClick={() => setMenuOpen((v) => !v)}
                 aria-label={menuOpen ? "Close menu" : "Open menu"}
                 aria-expanded={menuOpen}
-                className="absolute -right-7 top-1/2 flex h-9 w-9 shrink-0 -translate-y-1/2 flex-col items-end justify-center gap-[6px]"
+                className="absolute -right-7 top-1/2 flex h-9 w-9 shrink-0 -translate-y-1/2 flex-col items-end justify-center"
               >
-                {/* Two rules that cross into an X rather than three that fold
-                    into one: the middle bar of a three-bar burger has nowhere
-                    to go that isn't a fade, and a fade mid-rotation reads as a
-                    dropped frame. */}
-                <span
-                  ref={barRef}
-                  className="block h-[2px] w-5 bg-black transition-transform duration-500"
-                  style={{
-                    transform: menuOpen
-                      ? "translateY(4px) rotate(45deg)"
-                      : "none",
-                  }}
-                />
-                <span
-                  className="block h-[2px] w-5 bg-black transition-transform duration-500"
-                  style={{
-                    transform: menuOpen
-                      ? "translateY(-4px) rotate(-45deg)"
-                      : "none",
-                  }}
-                />
+                <Arrive on={entered} i={2} className="flex flex-col items-end gap-[6px]">
+                  {/* Two rules that cross into an X rather than three that fold
+                      into one: the middle bar of a three-bar burger has nowhere
+                      to go that isn't a fade, and a fade mid-rotation reads as a
+                      dropped frame. */}
+                  <span
+                    ref={barRef}
+                    className="block h-[2px] w-5 bg-black transition-transform duration-500"
+                    style={{
+                      transform: menuOpen
+                        ? "translateY(4px) rotate(45deg)"
+                        : "none",
+                    }}
+                  />
+                  <span
+                    className="block h-[2px] w-5 bg-black transition-transform duration-500"
+                    style={{
+                      transform: menuOpen
+                        ? "translateY(-4px) rotate(-45deg)"
+                        : "none",
+                    }}
+                  />
+                </Arrive>
               </button>
             </div>
             {/* A line of its own, because the lockup holds the width of
@@ -695,7 +739,9 @@ export default function SiteNav({
                 axis, so the two read as one stacked block. Not behind the
                 hamburger, though: on the landing this is the only way to the
                 work, and the way in does not belong under a menu. */}
-            <div className="flex w-full justify-center">{pill}</div>
+            <Arrive on={entered} i={1} className="flex w-full justify-center">
+              {pill}
+            </Arrive>
           </div>
         ) : (
           /* Five children, not three groups, so `justify-between` puts an
@@ -711,8 +757,12 @@ export default function SiteNav({
             className={`flex w-full items-center justify-between gap-x-6 ${gutter}`}
             style={{ paddingTop: 20, paddingBottom: 20 }}
           >
-            {lockup}
-            {pill}
+            <Arrive on={entered} i={0}>
+              {lockup}
+            </Arrive>
+            <Arrive on={entered} i={1}>
+              {pill}
+            </Arrive>
             {quiet}
           </div>
         )}

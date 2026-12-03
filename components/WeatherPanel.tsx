@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import type { Weather, WeatherIcon } from "@/app/api/greeting/route";
+import { RISE_MS, STEP_MS } from "@/lib/entrance";
 
 /**
  * Landing dateline: where the visitor roughly is and their weather, as a row of
@@ -20,9 +21,6 @@ import type { Weather, WeatherIcon } from "@/app/api/greeting/route";
  * it was and the hierarchy is unchanged.
  */
 
-// Delay between consecutive cells arriving, and how long a cell takes.
-const STEP_MS = 90;
-const RISE_MS = 600;
 const COUNT_MS = 900;
 
 const reducedMotion = () =>
