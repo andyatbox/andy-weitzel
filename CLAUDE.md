@@ -313,9 +313,9 @@ shared one before adding a `duration-*`.
   against the menu's bars rather than computed from a restated gutter.
   Without the cap the tail of "Creative Director" touches the bars at 340px,
   and would do the same at any width if a reader's own type is scaled up.
-  The bars are `items-end` for the same reason and on its own merits: 20px
-  of ink in a 36px hit box sat 8px inside the gutter every other edge on the
-  phone lands on.
+  The hamburger sits **20px inside the window's edge**, out past the row's
+  gutter (`-right-7`), so it doesn't crowd the lockup; its bars are
+  `items-end` so the ink, not the 36px hit box, is what lands there.
   **The phone's menu is the bar opening to the full height of the window**,
   and it opens **upwards on the landing and downwards over the work**
   (`data-navmenu`). It grows into whatever the bar is standing in front of,

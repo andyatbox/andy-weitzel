@@ -642,18 +642,14 @@ export default function SiteNav({
             {/* The lockup is centred on the window, and the hamburger is
                 taken out of the flow to let it be: `justify-between` put the
                 mark wherever the burger's width happened to leave it, which
-                on a phone is visibly off-centre. Absolute against this row,
-                so it still sits inside the gutter.
+                on a phone is visibly off-centre.
 
-                What is centred is the mark and the *name*, not the box the
-                wheel reserves for the role — see the lockup. Which is why
-                the burger's two bars are `items-end`: they are 20px of ink
-                in a 36px hit box, so centring them left the one mark in this
-                row that touches the right gutter sitting 8px inside it,
-                while every other edge on the phone — the weather row's on
-                the landing included — lands on the gutter itself. Flush
-                right is both truer to the gutter and the room the role word
-                needs once the lockup moves over. */}
+                It hangs out past the row's gutter to sit 20px inside the
+                window's edge (`-right-7` against the phone's 48px). Held on
+                the gutter it crowded the lockup, and read as part of the
+                branding rather than as the window's own control. Its two bars
+                are `items-end`, so the ink and not the 36px hit box is what
+                lands there. */}
             <div
               ref={rowRef}
               className="relative flex w-full items-center justify-center"
@@ -668,7 +664,7 @@ export default function SiteNav({
                 onClick={() => setMenuOpen((v) => !v)}
                 aria-label={menuOpen ? "Close menu" : "Open menu"}
                 aria-expanded={menuOpen}
-                className="absolute right-0 top-1/2 flex h-9 w-9 shrink-0 -translate-y-1/2 flex-col items-end justify-center gap-[6px]"
+                className="absolute -right-7 top-1/2 flex h-9 w-9 shrink-0 -translate-y-1/2 flex-col items-end justify-center gap-[6px]"
               >
                 {/* Two rules that cross into an X rather than three that fold
                     into one: the middle bar of a three-bar burger has nowhere
