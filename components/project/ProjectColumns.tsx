@@ -57,6 +57,15 @@ function ColumnVideo({ input, active }: { input?: string; active: boolean }) {
 }
 
 /**
+ * Whether a column keeps its inset: the 1 Column group's reading measure, a
+ * 2-column cell's padding. Off lets an image run the column's full width
+ * rather than being shrunk to a line of text. Only a body column can be
+ * unpadded, and one older than the checkbox has no value, which counts as on.
+ */
+const padded = (group: ColumnsGroup, n: 1 | 2 | 3) =>
+  group[`column${n}Type`] === "video" || group[`column${n}Padded`] !== false;
+
+/**
  * One column: its body, or its video if the author switched it to one.
  * Columns written before the switch existed carry no type, and are body.
  */
@@ -83,10 +92,9 @@ function Column({
  * Three shapes, and one of them is not a column at all: **1 Column** is a
  * second body field, with full-size type and image spacing (`compact` is for
  * copy in a narrow column, which this isn't), so an author can put running
- * text *after* a column group. It runs the group's full width, on the same
- * inset as the columns' own content (their `p-6`), so its left edge lines up
- * with theirs — it used to be held to a 75ch measure, centred, which left it
- * standing in from the columns either side of it by a large margin.
+ * text *after* a column group. **Padded** (the default) holds it to the
+ * sheet's 75ch reading measure, centred; unpadded, it runs the group's full
+ * width on the columns' own `p-6` inset, so an image in it is not squeezed.
  *
  * Every column, the 1 Column one included, is either Body or Video.
  */
@@ -105,7 +113,7 @@ export default function ProjectColumns({
       {groups.map((group, i) => {
         if (group.columns === "1") {
           return (
-            <div key={i} className="px-6">
+            <div key={i} className={padded(group, 1) ? "mx-auto max-w-[75ch]" : "px-6"}>
               <Title text={group.intro} />
               <Column group={group} n={1} active={active} />
             </div>
@@ -126,7 +134,11 @@ export default function ProjectColumns({
               {ns.map((n) => (
                 <div
                   key={n}
-                  className={three ? "" : "flex flex-col items-center justify-center p-6"}
+                  className={
+                    three
+                      ? ""
+                      : `flex flex-col items-center justify-center${padded(group, n) ? " p-6" : ""}`
+                  }
                 >
                   <Column group={group} n={n} compact active={active} />
                 </div>

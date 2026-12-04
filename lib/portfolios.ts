@@ -190,6 +190,10 @@ export interface ColumnsGroup {
   column1Type?: "body" | "video";
   column2Type?: "body" | "video";
   column3Type?: "body" | "video";
+  /** Unset counts as true; false lets a body column run edge to edge. */
+  column1Padded?: boolean;
+  column2Padded?: boolean;
+  column3Padded?: boolean;
   /** The pasted Gumlet (or Vimeo) embed code or URL, when Video. */
   column1Video?: string;
   column2Video?: string;

@@ -680,9 +680,11 @@ shared one before adding a `duration-*`.
   below: **1**, 2 or 3 columns, where **1 Column is not a column at all** —
   it is a second body field, with full-size type and image spacing, so an
   author can put running copy *after* a group without it inheriting the
-  group's centring. It runs the group's full width on the columns' own `p-6`
-  inset, so its edge lines up with theirs (it was held to a centred 75ch,
-  which stood it well in from the columns around it). The option is in the shared studio schema
+  group's centring. Each body column also carries a **Padded** checkbox
+  (`column1Padded`, on by default, and unset counts as on): padded, a 1
+  Column group is held to a centred 75ch and a 2-column cell keeps its
+  `p-6`; unpadded, they lose that, so an image is not shrunk to a line's
+  width. Not offered on 3-column groups, which have no inset to remove. The option is in the shared studio schema
   (`src/sanity/schemaTypes/columnsContentField.js` in the box-creative
   repo, which also renders it on box-creative's own site from the same
   dataset — change the two together or a 1-column group shows there as a
