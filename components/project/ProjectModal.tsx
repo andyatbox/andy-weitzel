@@ -156,7 +156,7 @@ export default function ProjectModal({
               )}
 
               <div className={`mx-auto max-w-8xl ${GUTTER}`}>
-                <ProjectColumns groups={content.columnsContent} />
+                <ProjectColumns groups={content.columnsContent} active={opened} />
               </div>
             </div>
           )}

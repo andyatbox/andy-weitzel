@@ -1,36 +1,103 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import type { ColumnsGroup } from "@/lib/portfolios";
+import { getVideoEmbedSrc } from "@/lib/videoEmbed";
 import ProjectPortableText from "./ProjectPortableText";
 
 /**
- * A group's own copy, above its columns and across them, at the sheet's
- * reading measure. A plain text field, so the author's line breaks are kept.
+ * A group's own title: an h2, centred over its columns, with a 2px rule under
+ * it. The rule is as wide as the words rather than the group.
  */
-function Intro({ text }: { text?: string }) {
+function Title({ text }: { text?: string }) {
   if (!text?.trim()) return null;
   return (
-    <p data-reveal className="mx-auto mb-6 max-w-[75ch] whitespace-pre-line leading-relaxed">
+    <h2
+      data-reveal
+      className="title-type mx-auto mb-10 w-fit max-w-full border-b-2 border-black pb-3 text-center text-2xl md:text-4xl"
+    >
       {text}
-    </p>
+    </h2>
   );
+}
+
+/**
+ * A column switched to Video: the provider's own player at 16:9, across the
+ * column. Paused when the project closes — the sheet is only slid away, never
+ * unmounted, so a player left running would go on being heard over the
+ * portfolio (the same reason `ProjectGallery` takes `active`).
+ */
+function ColumnVideo({ input, active }: { input?: string; active: boolean }) {
+  const ref = useRef<HTMLIFrameElement>(null);
+  const src = getVideoEmbedSrc(input);
+  useEffect(() => {
+    if (active) return;
+    const win = ref.current?.contentWindow;
+    if (!win || !src) return;
+    win.postMessage(
+      src.includes("vimeo")
+        ? JSON.stringify({ method: "pause" })
+        : JSON.stringify({ context: "player.js", version: "0.0.11", method: "pause" }),
+      "*",
+    );
+  }, [active, src]);
+  if (!src) return null;
+  return (
+    <div data-reveal className="relative aspect-video w-full">
+      <iframe
+        ref={ref}
+        src={src}
+        title="Video"
+        allow="autoplay; fullscreen; picture-in-picture"
+        allowFullScreen
+        className="absolute inset-0 h-full w-full border-0"
+      />
+    </div>
+  );
+}
+
+/**
+ * One column: its body, or its video if the author switched it to one.
+ * Columns written before the switch existed carry no type, and are body.
+ */
+function Column({
+  group,
+  n,
+  compact = false,
+  active,
+}: {
+  group: ColumnsGroup;
+  n: 1 | 2 | 3;
+  compact?: boolean;
+  active: boolean;
+}) {
+  if (group[`column${n}Type`] === "video") {
+    return <ColumnVideo input={group[`column${n}Video`]} active={active} />;
+  }
+  return <ProjectPortableText value={group[`column${n}`]} compact={compact} />;
 }
 
 /**
  * The project's column groups, from Sanity's `columnsContent`.
  *
  * Three shapes, and one of them is not a column at all: **1 Column** is a
- * second body field, and is rendered as one. Same reading measure as the
- * sheet's own body, same full-size type and image spacing (`compact` is for
- * copy in a narrow column, which this isn't) — the point of the option is
- * that an author can put running text *after* a column group without the
- * group's own measure or centring, and the only way for that to read as body
- * copy is for it to be body copy.
+ * second body field, with full-size type and image spacing (`compact` is for
+ * copy in a narrow column, which this isn't), so an author can put running
+ * text *after* a column group. It runs the group's full width, on the same
+ * inset as the columns' own content (their `p-6`), so its left edge lines up
+ * with theirs — it used to be held to a 75ch measure, centred, which left it
+ * standing in from the columns either side of it by a large margin.
  *
- * It sits inside the columns wrapper's wider box (`max-w-8xl` in
- * `ProjectModal`), so the measure is restated here rather than inherited.
+ * Every column, the 1 Column one included, is either Body or Video.
  */
-export default function ProjectColumns({ groups }: { groups?: ColumnsGroup[] }) {
+export default function ProjectColumns({
+  groups,
+  active = true,
+}: {
+  groups?: ColumnsGroup[];
+  /** False once the project is closing: any column video is paused. */
+  active?: boolean;
+}) {
   if (!groups?.length) return null;
 
   return (
@@ -38,18 +105,17 @@ export default function ProjectColumns({ groups }: { groups?: ColumnsGroup[] }) 
       {groups.map((group, i) => {
         if (group.columns === "1") {
           return (
-            <div key={i} className="mx-auto max-w-[75ch]">
-              <Intro text={group.intro} />
-              <ProjectPortableText value={group.column1} />
+            <div key={i} className="px-6">
+              <Title text={group.intro} />
+              <Column group={group} n={1} active={active} />
             </div>
           );
         }
-        const cols = [group.column1, group.column2];
-        if (group.columns === "3") cols.push(group.column3);
         const three = group.columns === "3";
+        const ns: (1 | 2 | 3)[] = three ? [1, 2, 3] : [1, 2];
         return (
           <div key={i}>
-            <Intro text={group.intro} />
+            <Title text={group.intro} />
             <div
               className={
                 three
@@ -57,12 +123,12 @@ export default function ProjectColumns({ groups }: { groups?: ColumnsGroup[] }) 
                   : "grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-10"
               }
             >
-              {cols.map((col, j) => (
+              {ns.map((n) => (
                 <div
-                  key={j}
+                  key={n}
                   className={three ? "" : "flex flex-col items-center justify-center p-6"}
                 >
-                  <ProjectPortableText value={col} compact />
+                  <Column group={group} n={n} compact active={active} />
                 </div>
               ))}
             </div>

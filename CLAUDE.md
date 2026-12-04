@@ -672,11 +672,17 @@ shared one before adding a `duration-*`.
   teaser column (`teaserColumn` in `PortfolioApp`, about 200px) down its
   left. Inside it, `ProjectGallery` (the image/video slider),
   `ProjectPortableText`, `ProjectColumns` (the `columnsContent` groups from
-  Sanity, each with an optional plain-text `intro` set above its columns: **1**, 2 or 3 columns, where **1 Column is not a column at all** —
-  it is a second body field, rendered at the sheet's own reading measure
-  (`max-w-[75ch]`) with full-size type and image spacing, so an author can
-  put running copy *after* a group without it inheriting the group's measure
-  or centring. The option is in the shared studio schema
+  Sanity, each with an optional title (`intro`, an h2 centred over the
+  group with a 2px rule as wide as its words), and each column switched
+  between **Body** and **Video** (`column1Type`, `column1Video`, a pasted
+  Gumlet embed; unset means Body, which is every column older than the
+  switch). A column video pauses when the project closes, for the reason
+  below: **1**, 2 or 3 columns, where **1 Column is not a column at all** —
+  it is a second body field, with full-size type and image spacing, so an
+  author can put running copy *after* a group without it inheriting the
+  group's centring. It runs the group's full width on the columns' own `p-6`
+  inset, so its edge lines up with theirs (it was held to a centred 75ch,
+  which stood it well in from the columns around it). The option is in the shared studio schema
   (`src/sanity/schemaTypes/columnsContentField.js` in the box-creative
   repo, which also renders it on box-creative's own site from the same
   dataset — change the two together or a 1-column group shows there as a
