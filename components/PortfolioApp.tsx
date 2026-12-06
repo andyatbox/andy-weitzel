@@ -1314,7 +1314,7 @@ export default function PortfolioApp({
         className="fixed z-50 flex items-center gap-2 transition-opacity duration-500"
         style={{
           left: teaserCol + 20,
-          top: navH + 20,
+          top: navH + 12,
           opacity: opened ? 1 : 0,
           pointerEvents: opened ? "auto" : "none",
         }}

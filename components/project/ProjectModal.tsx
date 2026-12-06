@@ -26,7 +26,7 @@ interface ProjectModalProps {
 // them rather than by being inset past them, which is what the old gutter
 // did when the nav was a tall column down one edge.
 const GUTTER = "px-6 md:px-12 lg:px-20 xl:px-28";
-const HEADER_TOP = "pt-24 lg:pt-[18.5px]";
+const HEADER_TOP = "pt-24 lg:pt-[10.5px]";
 // On a desktop the title sits on the nav row's own line rather than under
 // it: centred on the buttons (20px down, 44px tall, so a centre at 42px),
 // less half the title's line box (0.98 leading on 48px, 47px). Level with

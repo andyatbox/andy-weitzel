@@ -22,9 +22,9 @@ interface ScrollHintProps {
 const DISMISS_PX = 40;
 // Where the hint starts. The nav is a row across the top left of the region
 // now rather than a column down this edge, so the hint begins level with it:
-// the same 20px inset, and the same 44px width (`right-5 w-11`) as the
+// the same 12px inset, and the same 44px width (`right-5 w-11`) as the
 // buttons, so the row and the hint share a top line.
-const HINT_TOP = 20;
+const HINT_TOP = 12;
 // How tall a box it is rotated inside. The row is about 160px long, and
 // rotation happens about its centre — so without a box of its own the hint
 // would spread half its length *upwards*, back into the buttons it is meant
