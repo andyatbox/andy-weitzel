@@ -64,6 +64,29 @@ interface RawColumnImages {
   c1?: RawImage[];
   c2?: RawImage[];
   c3?: RawImage[];
+  column1Video?: string;
+  column2Video?: string;
+  column3Video?: string;
+}
+
+/**
+ * The first column set to Video down a project's column groups, in the same
+ * reading order `columnStills` walks, skipping columns the group's count
+ * hides. The teaser plays it exactly as it would a gallery video.
+ */
+function columnVideo(groups: RawColumnImages[] | undefined): string | undefined {
+  for (const g of groups ?? []) {
+    const n = g.columns === "1" ? 1 : g.columns === "3" ? 3 : 2;
+    const cols: [string | undefined, string | undefined][] = [
+      [g.column1Type, g.column1Video],
+      [g.column2Type, g.column2Video],
+      [g.column3Type, g.column3Video],
+    ];
+    for (const [type, video] of cols.slice(0, n)) {
+      if (type === "video" && video?.trim()) return video;
+    }
+  }
+  return undefined;
 }
 
 // A project with nothing in its gallery takes its teaser's stills from the
@@ -121,6 +144,7 @@ const LIST_QUERY = `*[_type == "project" && defined(thumbnail)] | order(orderRan
   "hasGallery": count(gallery) > 0,
   "columnImages": columnsContent[]{
     columns, column1Type, column2Type, column3Type,
+    column1Video, column2Video, column3Video,
     "c1": column1[_type == "image"],
     "c2": column2[_type == "image"],
     "c3": column3[_type == "image"]
@@ -147,10 +171,15 @@ export function usePortfolioItems(): PortfolioItem[] | null {
       for (const row of rows) {
         if (!inPortfolio(row.category)) continue;
         // Only a project whose gallery is empty — no stills and no video —
-        // borrows its first few column images for the teaser.
+        // borrows from its columns instead: their first video if there is
+        // one, played just as a gallery video would be and with no slideshow
+        // behind it, and otherwise their first few images.
+        const video = row.hasGallery ? row.video : columnVideo(row.columnImages);
         const stills = row.hasGallery
           ? stillsFrom(row.slides)
-          : columnStills(row.columnImages).slice(0, COLUMN_STILLS);
+          : video
+            ? []
+            : columnStills(row.columnImages).slice(0, COLUMN_STILLS);
         // The thumbnail opens the cycle, so the slideshow comes back round
         // to the picture the teaser rests on rather than leaving it the
         // moment the first still lands. Only when there is a cycle at all: a
@@ -161,7 +190,7 @@ export function usePortfolioItems(): PortfolioItem[] | null {
           id: row._id,
           title: row.title,
           slug: row.slug,
-          video: row.video,
+          video,
           tags: row.tags,
           // Same 16:9 crop as the thumbnail, so cycling between them never
           // shifts the framing.

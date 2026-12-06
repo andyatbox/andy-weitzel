@@ -429,7 +429,8 @@ shared one before adding a `duration-*`.
   image planes with bend distortion, additive-blended RGB shift, and a cursor
   swirl/chroma effect (desktop only; its numbers live in `lib/pointerFx.ts`,
   shared with the intro shape). Teasers show the project thumbnail; the
-  active one swaps in a looping video (`lib/teaserVideo.ts`) or cycles the
+  active one swaps in a looping video at its own speed (`lib/teaserVideo.ts`;
+  it ran at 3x until 2026-12) or cycles the
   project's thumbnail then its gallery stills, a hard cut every `SLIDE_MS`
   (1.6s, shared with the grid's cells; `lib/teaserSlides.ts`), but only while the
   gallery is fully at rest. It takes every item in the portfolio plus
@@ -869,9 +870,11 @@ shared one before adding a `duration-*`.
   rules — and `portfolios.ts` re-exports them so client code still has one
   import. Each project also carries `tags`, a list of slugs (see
   `lib/tags.ts`). **A project with an empty gallery** (no stills and no
-  video) takes its teaser's slideshow from the images in its column
-  bodies instead — the first three, in reading order, skipping Video
-  columns and any column the group's count hides (`columnStills`). Gallery `imagesSlide` entries (multi-image uploads) are
+  video) takes its teaser from its column bodies instead: the first
+  column set to Video, played as a gallery video would be and with no
+  slideshow (`columnVideo`); failing that, a slideshow of their first three
+  images, in reading order, skipping Video columns and any column the
+  group's count hides (`columnStills`). Gallery `imagesSlide` entries (multi-image uploads) are
   flattened into single slides here, so nothing downstream knows about them.
 - **`lib/routes.ts`** — every URL on the site and the one place that maps
   between them and app state. There are two: `/`, and `/<slug>` for an open

@@ -45,7 +45,7 @@ const GRID_BUFFER_SECONDS = 4;
  */
 const GRID_TEXTURE_FPS = 24;
 /** The strip's own rate, so a teaser doesn't change speed when it moves. */
-const PLAYBACK_RATE = 3;
+const PLAYBACK_RATE = 1;
 /** Native HLS trick-plays above 2x — keyframes only. See lib/teaserVideo. */
 const NATIVE_HLS_MAX_RATE = 2;
 
