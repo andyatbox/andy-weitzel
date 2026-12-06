@@ -26,7 +26,16 @@ interface ProjectModalProps {
 // them rather than by being inset past them, which is what the old gutter
 // did when the nav was a tall column down one edge.
 const GUTTER = "px-6 md:px-12 lg:px-20 xl:px-28";
-const HEADER_TOP = "pt-24";
+const HEADER_TOP = "pt-24 lg:pt-[18.5px]";
+// On a desktop the title sits on the nav row's own line rather than under
+// it: centred on the buttons (20px down, 44px tall, so a centre at 42px),
+// less half the title's line box (0.98 leading on 48px, 47px). Level with
+// them, it has to clear them sideways instead — the row reaches 168px into
+// the sheet and the scroll hint 64px in from the other side — so the header
+// takes a gutter of 192px a side from lg up, the same both sides so the title
+// stays centred on the sheet. A long title wraps below its first line, which
+// is the one that lines up.
+const HEADER_GUTTER = "px-6 md:px-12 lg:px-48";
 
 /**
  * The project, filling everything to the right of the teaser column.
@@ -114,7 +123,7 @@ export default function ProjectModal({
           style={{ minHeight: height }}
         >
           <header
-            className={`mx-auto max-w-8xl text-center ${HEADER_TOP} ${GUTTER}`}
+            className={`mx-auto max-w-8xl text-center ${HEADER_TOP} ${HEADER_GUTTER}`}
           >
             <h1 data-reveal className="title-type text-3xl text-black md:text-5xl">
               {project.title}
