@@ -8,7 +8,7 @@ import { shouldLoop, type ScrollEngine } from "@/lib/ScrollEngine";
 import type { GridScroll } from "@/lib/GridScroll";
 import { applyCover, useItemTextures } from "@/lib/textures";
 import { driveTeaserPlayback, useTeaserVideo } from "@/lib/teaserVideo";
-import { useTeaserSlides } from "@/lib/teaserSlides";
+import { SLIDE_MS, useTeaserSlides } from "@/lib/teaserSlides";
 import { useGridMedia } from "@/lib/gridMedia";
 import {
   MAX_RGB_SHIFT_RATIO,
@@ -537,8 +537,36 @@ function GalleryScene({
   // loop can read it without waiting for a re-render.
   const [videoIndex, setVideoIndex] = useState<number | null>(null);
   const videoIndexRef = useRef<number | null>(null);
-  const videoItem = videoIndex !== null ? items[videoIndex] : undefined;
-  const teaser = useTeaserVideo(videoItem?.video, videoIndex !== null);
+
+  // A teaser made of column media of both kinds is a sequence (see
+  // `PortfolioItem.sequence`): a video once through, a run of stills once
+  // round, the next, and back to the first. `seqPos` is where the active item
+  // is in its own; everything that asks what an item's teaser is goes through
+  // `teaserOf`, so a sequence is simply a teaser whose video or stills change
+  // as it plays, and the adoption rules below need know nothing else.
+  const [seqPos, setSeqPos] = useState(0);
+  const seqPosRef = useRef(0);
+  const seqItem = useRef(-1);
+  // When the current segment went live, and the video's last playhead, for
+  // telling when a segment is done.
+  const segSince = useRef(0);
+  const segLastT = useRef(0);
+  const teaserOf = (
+    i: number | null,
+    pos: number,
+  ): { video?: string; slides?: string[] } => {
+    const it = i !== null ? items[i] : undefined;
+    if (!it) return {};
+    const seq = it.sequence;
+    if (!seq?.length) return { video: it.video, slides: it.slides };
+    const seg = seq[pos % seq.length];
+    return "video" in seg ? { video: seg.video } : { slides: seg.slides };
+  };
+
+  const teaser = useTeaserVideo(
+    teaserOf(videoIndex, seqPos).video,
+    videoIndex !== null,
+  );
   // Owning the video element and *showing* it are separate: the element is
   // kept alive while its item stays active (re-fetching HLS on every snap
   // would be far worse), but the texture is only swapped in — and played —
@@ -562,8 +590,10 @@ function GalleryScene({
   // Projects with no video but with gallery stills cycle through them instead.
   const [slideIndex, setSlideIndex] = useState<number | null>(null);
   const slideIndexRef = useRef<number | null>(null);
-  const slideItem = slideIndex !== null ? items[slideIndex] : undefined;
-  const slides = useTeaserSlides(slideItem?.slides, slideIndex !== null);
+  const slides = useTeaserSlides(
+    teaserOf(slideIndex, seqPos).slides,
+    slideIndex !== null,
+  );
   const isTouch = useMemo(detectTouch, []);
   const gridMedia = useGridMedia({
     items,
@@ -1538,8 +1568,22 @@ function GalleryScene({
     // both hold the same project: `visible` already drops this while the
     // panel is open, but the morph out flips it back long before the cells
     // have left, which would stream one project at 720 and at 360 at once.
+    // A new active item starts its sequence from the top.
+    if (activeItem !== seqItem.current) {
+      seqItem.current = activeItem;
+      segSince.current = 0;
+      if (seqPosRef.current !== 0) {
+        seqPosRef.current = 0;
+        setSeqPos(0);
+      }
+    }
+    const cur = teaserOf(activeItem >= 0 ? activeItem : null, seqPosRef.current);
+
     let want = videoIndexRef.current;
-    if (want !== null && (want !== activeItem || !visible || opened || inGrid))
+    if (
+      want !== null &&
+      (want !== activeItem || !visible || opened || inGrid || !cur.video)
+    )
       want = null;
     if (
       want === null &&
@@ -1548,7 +1592,7 @@ function GalleryScene({
       !inGrid &&
       restStable &&
       activeItem >= 0 &&
-      items[activeItem]?.video
+      cur.video
     )
       want = activeItem;
     if (want !== videoIndexRef.current) {
@@ -1568,11 +1612,15 @@ function GalleryScene({
     // Still-cycling teasers: same adoption rule, but only for items with no
     // video, and it stops the moment the project is opened — an open project
     // shows its thumbnail behind the sheet rather than shuffling underneath.
-    const item = activeItem >= 0 ? items[activeItem] : undefined;
     let wantSlides = slideIndexRef.current;
     if (
       wantSlides !== null &&
-      (wantSlides !== activeItem || !visible || opened || inGrid)
+      (wantSlides !== activeItem ||
+        !visible ||
+        opened ||
+        inGrid ||
+        !!cur.video ||
+        !cur.slides?.length)
     ) {
       wantSlides = null;
     }
@@ -1582,14 +1630,45 @@ function GalleryScene({
       !opened &&
       !inGrid &&
       restStable &&
-      !item?.video &&
-      item?.slides?.length
+      !cur.video &&
+      cur.slides?.length
     ) {
       wantSlides = activeItem;
     }
     if (wantSlides !== slideIndexRef.current) {
       slideIndexRef.current = wantSlides;
       setSlideIndex(wantSlides);
+    }
+
+    // Moving a sequence on. Only while its segment is actually playing — at
+    // rest, on the strip — and the clock restarts whenever it isn't, so a
+    // segment is never cut short by time spent scrolling. A video is done
+    // when its playhead wraps back to the start (it loops, so it never ends);
+    // the first second is a grace period, since the element can report the
+    // last video's playhead for a frame or two after its source is swapped.
+    // A run of stills is done after one hold per still.
+    const seq = activeItem >= 0 ? items[activeItem]?.sequence : undefined;
+    const segLive = cur.video ? live : wantSlides !== null && restStable;
+    if (seq && seq.length > 1 && segLive) {
+      if (!segSince.current) segSince.current = now;
+      const age = now - segSince.current;
+      let done = false;
+      if (cur.video) {
+        const t = teaser.el.current?.currentTime ?? 0;
+        if (age > 1000 && segLastT.current - t > 0.5) done = true;
+        segLastT.current = t;
+      } else {
+        done = age >= (cur.slides?.length ?? 1) * SLIDE_MS;
+      }
+      if (done) {
+        seqPosRef.current = (seqPosRef.current + 1) % seq.length;
+        setSeqPos(seqPosRef.current);
+        segSince.current = 0;
+        segLastT.current = 0;
+      }
+    } else {
+      segSince.current = 0;
+      segLastT.current = 0;
     }
 
     // --- which cells are on screen ----------------------------------------

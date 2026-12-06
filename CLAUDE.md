@@ -869,12 +869,18 @@ shared one before adding a `duration-*`.
   because a module the server reads cannot import a React hook — see the hard
   rules — and `portfolios.ts` re-exports them so client code still has one
   import. Each project also carries `tags`, a list of slugs (see
-  `lib/tags.ts`). **A project with an empty gallery** (no stills and no
-  video) takes its teaser from its column bodies instead: the first
-  column set to Video, played as a gallery video would be and with no
-  slideshow (`columnVideo`); failing that, a slideshow of their first three
-  images, in reading order, skipping Video columns and any column the
-  group's count hides (`columnStills`). Gallery `imagesSlide` entries (multi-image uploads) are
+  `lib/tags.ts`). **Teasers are moving from the gallery slider to the columns.** While a
+  project's slider has anything in it, the slider is its teaser exactly as
+  before and the columns are ignored. Once it is empty, the teaser is
+  whatever the author ticked **Include in teaser slideshow** on
+  (`column1Teaser`, off by default): a Body column gives every image in it,
+  a Video column its video, in reading order (`teaserMedia`). One kind plays
+  as `video` or `slides` always have; both kinds become a `sequence` that
+  `Gallery` steps through — a run of stills once round, a video once through
+  (done when its looping playhead wraps), then the next — with the
+  thumbnail opening it. The grid cells play a project's first video, or its
+  stills, rather than the sequence. When the sliders are gone, so is the
+  `hasGallery` branch. Gallery `imagesSlide` entries (multi-image uploads) are
   flattened into single slides here, so nothing downstream knows about them.
 - **`lib/routes.ts`** — every URL on the site and the one place that maps
   between them and app state. There are two: `/`, and `/<slug>` for an open

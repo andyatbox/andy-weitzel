@@ -26,9 +26,20 @@ export interface PortfolioItem {
    * texture for pictures a third of the canvas across.
    */
   gridSlides?: string[];
+  /**
+   * Only for a project with an empty gallery slider whose ticked column media
+   * mixes videos and images: the teaser plays each segment in turn — a video
+   * once through, a run of images once round — and then loops back to the
+   * first. A single kind needs no sequence and is carried by `video` or
+   * `slides` alone, which loop on their own.
+   */
+  sequence?: TeaserSegment[];
   /** Tag slugs from the CMS; the words for them live in lib/tags. */
   tags?: string[];
 }
+
+/** One stretch of a teaser's sequence: a video, or a run of stills. */
+export type TeaserSegment = { video: string } | { slides: string[] };
 
 type RawImage = Parameters<typeof urlFor>[0];
 
@@ -51,65 +62,50 @@ interface RawProject {
   slides?: RawStill[];
   /** Whether the gallery holds anything at all, a video included. */
   hasGallery?: boolean;
-  columnImages?: RawColumnImages[];
+  columnMedia?: RawColumnMedia[];
   tags?: string[];
 }
 
-/** A column group's images, per column, with what each column is set to. */
-interface RawColumnImages {
+/** A column group's media, per column, with what each column is set to. */
+interface RawColumnMedia {
   columns?: "1" | "2" | "3";
   column1Type?: string;
   column2Type?: string;
   column3Type?: string;
-  c1?: RawImage[];
-  c2?: RawImage[];
-  c3?: RawImage[];
+  column1Teaser?: boolean;
+  column2Teaser?: boolean;
+  column3Teaser?: boolean;
   column1Video?: string;
   column2Video?: string;
   column3Video?: string;
+  c1?: RawImage[];
+  c2?: RawImage[];
+  c3?: RawImage[];
 }
 
-/**
- * The first column set to Video down a project's column groups, in the same
- * reading order `columnStills` walks, skipping columns the group's count
- * hides. The teaser plays it exactly as it would a gallery video.
- */
-function columnVideo(groups: RawColumnImages[] | undefined): string | undefined {
-  for (const g of groups ?? []) {
-    const n = g.columns === "1" ? 1 : g.columns === "3" ? 3 : 2;
-    const cols: [string | undefined, string | undefined][] = [
-      [g.column1Type, g.column1Video],
-      [g.column2Type, g.column2Video],
-      [g.column3Type, g.column3Video],
-    ];
-    for (const [type, video] of cols.slice(0, n)) {
-      if (type === "video" && video?.trim()) return video;
-    }
-  }
-  return undefined;
-}
-
-// A project with nothing in its gallery takes its teaser's stills from the
-// images in its column bodies instead, and no more than this many.
-const COLUMN_STILLS = 3;
+/** A ticked column's contribution, before it is turned into URLs. */
+type RawMedia = { video: string } | { image: RawImage };
 
 /**
- * The images down a project's column bodies, in reading order: group by
- * group, column 1 before 2 before 3. A column switched to Video, or one the
- * group's column count hides (it can still hold what was typed before the
- * count was lowered), contributes nothing.
+ * What the author ticked "Include in teaser slideshow" on, in reading order:
+ * group by group, column 1 before 2 before 3. A Video column gives its video,
+ * a Body column every image in it. A column the group's count hides gives
+ * nothing, since it can still hold what was typed before the count was
+ * lowered.
  */
-function columnStills(groups: RawColumnImages[] | undefined): RawImage[] {
+function teaserMedia(groups: RawColumnMedia[] | undefined): RawMedia[] {
   return (groups ?? []).flatMap((g) => {
     const n = g.columns === "1" ? 1 : g.columns === "3" ? 3 : 2;
-    const cols: [string | undefined, RawImage[] | undefined][] = [
-      [g.column1Type, g.c1],
-      [g.column2Type, g.c2],
-      [g.column3Type, g.c3],
+    const cols = [
+      { on: g.column1Teaser, type: g.column1Type, video: g.column1Video, imgs: g.c1 },
+      { on: g.column2Teaser, type: g.column2Type, video: g.column2Video, imgs: g.c2 },
+      { on: g.column3Teaser, type: g.column3Type, video: g.column3Video, imgs: g.c3 },
     ];
-    return cols
-      .slice(0, n)
-      .flatMap(([type, imgs]) => (type === "video" ? [] : (imgs ?? [])));
+    return cols.slice(0, n).flatMap((c): RawMedia[] => {
+      if (c.on !== true) return [];
+      if (c.type === "video") return c.video?.trim() ? [{ video: c.video }] : [];
+      return (c.imgs ?? []).map((image) => ({ image }));
+    });
   });
 }
 
@@ -134,16 +130,17 @@ function stillsFrom(slides: RawStill[] | undefined): RawImage[] {
 // `video` is the project's single video slide, if it has one — the teaser
 // plays it in place of the thumbnail. Projects carry at most one. `slides` is
 // every gallery still, which the teaser cycles through instead when there's no
-// video — single images and whole multi-image uploads alike. A project with an
-// empty gallery cycles the first few images from its column bodies instead
-// (`columnImages`, see `columnStills`).
+// video — single images and whole multi-image uploads alike. A project whose
+// gallery is empty takes its teaser from the column media ticked for it
+// instead (`columnMedia`, see `teaserMedia`).
 const LIST_QUERY = `*[_type == "project" && defined(thumbnail)] | order(orderRank) {
   _id, title, "slug": slug.current, category, tags, thumbnail,
   "video": gallery[_type == "videoSlide"][0].videoUrl,
   "slides": gallery[_type == "image" || _type == "imagesSlide"]{ ..., images[] },
   "hasGallery": count(gallery) > 0,
-  "columnImages": columnsContent[]{
+  "columnMedia": columnsContent[]{
     columns, column1Type, column2Type, column3Type,
+    column1Teaser, column2Teaser, column3Teaser,
     column1Video, column2Video, column3Video,
     "c1": column1[_type == "image"],
     "c2": column2[_type == "image"],
@@ -170,27 +167,48 @@ export function usePortfolioItems(): PortfolioItem[] | null {
       const next: PortfolioItem[] = [];
       for (const row of rows) {
         if (!inPortfolio(row.category)) continue;
-        // Only a project whose gallery is empty — no stills and no video —
-        // borrows from its columns instead: their first video if there is
-        // one, played just as a gallery video would be and with no slideshow
-        // behind it, and otherwise their first few images.
-        const video = row.hasGallery ? row.video : columnVideo(row.columnImages);
-        const stills = row.hasGallery
-          ? stillsFrom(row.slides)
-          : video
-            ? []
-            : columnStills(row.columnImages).slice(0, COLUMN_STILLS);
-        // The thumbnail opens the cycle, so the slideshow comes back round
-        // to the picture the teaser rests on rather than leaving it the
-        // moment the first still lands. Only when there is a cycle at all: a
-        // project with no stills keeps its thumbnail still, not a one-frame
-        // slideshow of it.
-        const frames = stills.length ? [row.thumbnail, ...stills] : [];
+        // While a project's gallery slider has anything in it, the slider is
+        // its teaser and the columns are ignored. Once it is empty, the teaser
+        // is whatever the author ticked in the columns: their videos and
+        // images, in reading order.
+        const media: RawMedia[] = row.hasGallery
+          ? [
+              ...(row.video ? [{ video: row.video }] : []),
+              ...stillsFrom(row.slides).map((image) => ({ image })),
+            ]
+          : teaserMedia(row.columnMedia);
+        const images = media.flatMap((m) => ("image" in m ? [m.image] : []));
+        const videos = media.flatMap((m) => ("video" in m ? [m.video] : []));
+        // The thumbnail opens any run of stills, so a slideshow comes back
+        // round to the picture the teaser rests on rather than leaving it the
+        // moment the first still lands. Only when there are stills: a project
+        // with none keeps its thumbnail still, not a one-frame slideshow.
+        const frames = images.length ? [row.thumbnail, ...images] : [];
+        const big = (img: RawImage) =>
+          urlFor(img).width(1280).height(720).fit("crop").auto("format").url();
+        // Column media of both kinds: the teaser plays them as a sequence,
+        // each video once and each run of consecutive stills once round,
+        // thumbnail first. Not for a gallery, whose video has always stood in
+        // for its stills rather than taking turns with them — and whose
+        // stills are still what a touch device's grid cell cycles.
+        let sequence: TeaserSegment[] | undefined;
+        if (!row.hasGallery && images.length && videos.length) {
+          sequence = [{ slides: [big(row.thumbnail)] }];
+          for (const m of media) {
+            const last = sequence[sequence.length - 1];
+            if ("video" in m) sequence.push({ video: m.video });
+            else if ("slides" in last) last.slides.push(big(m.image));
+            else sequence.push({ slides: [big(m.image)] });
+          }
+        }
         next.push({
           id: row._id,
           title: row.title,
           slug: row.slug,
-          video,
+          // A sequence carries its own videos; `video` is then only the grid's,
+          // which plays a project's first video rather than the sequence.
+          video: videos[0],
+          sequence,
           tags: row.tags,
           // Same 16:9 crop as the thumbnail, so cycling between them never
           // shifts the framing.
@@ -199,14 +217,7 @@ export function usePortfolioItems(): PortfolioItem[] | null {
           // active teaser holds them all on the GPU at once. 1280x720 matches
           // the cap the teaser video already renders at, on a plane that is at
           // most window-sized.
-          slides: frames.map((img) =>
-            urlFor(img)
-              .width(1280)
-              .height(720)
-              .fit("crop")
-              .auto("format")
-              .url(),
-          ),
+          slides: frames.map(big),
           gridSlides: frames
             .slice(0, GRID_STILLS)
             .map((img) =>
