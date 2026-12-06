@@ -93,8 +93,9 @@ function Column({
  * second body field, with full-size type and image spacing (`compact` is for
  * copy in a narrow column, which this isn't), so an author can put running
  * text *after* a column group. **Padded** (the default) holds it to the
- * sheet's 75ch reading measure, centred; unpadded, it runs the group's full
- * width on the columns' own `p-6` inset, so an image in it is not squeezed.
+ * sheet's 75ch reading measure, centred; unpadded, it runs to the group's own
+ * edges with no inset, the same edges an unpadded pair of columns runs to,
+ * so an image in it is not squeezed.
  *
  * Every column, the 1 Column one included, is either Body or Video.
  */
@@ -113,7 +114,7 @@ export default function ProjectColumns({
       {groups.map((group, i) => {
         if (group.columns === "1") {
           return (
-            <div key={i} className={padded(group, 1) ? "mx-auto max-w-[75ch]" : "px-6"}>
+            <div key={i} className={padded(group, 1) ? "mx-auto max-w-[75ch]" : ""}>
               <Title text={group.intro} />
               <Column group={group} n={1} active={active} />
             </div>

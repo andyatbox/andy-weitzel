@@ -49,7 +49,45 @@ interface RawProject {
   thumbnail: Parameters<typeof urlFor>[0];
   video?: string;
   slides?: RawStill[];
+  /** Whether the gallery holds anything at all, a video included. */
+  hasGallery?: boolean;
+  columnImages?: RawColumnImages[];
   tags?: string[];
+}
+
+/** A column group's images, per column, with what each column is set to. */
+interface RawColumnImages {
+  columns?: "1" | "2" | "3";
+  column1Type?: string;
+  column2Type?: string;
+  column3Type?: string;
+  c1?: RawImage[];
+  c2?: RawImage[];
+  c3?: RawImage[];
+}
+
+// A project with nothing in its gallery takes its teaser's stills from the
+// images in its column bodies instead, and no more than this many.
+const COLUMN_STILLS = 3;
+
+/**
+ * The images down a project's column bodies, in reading order: group by
+ * group, column 1 before 2 before 3. A column switched to Video, or one the
+ * group's column count hides (it can still hold what was typed before the
+ * count was lowered), contributes nothing.
+ */
+function columnStills(groups: RawColumnImages[] | undefined): RawImage[] {
+  return (groups ?? []).flatMap((g) => {
+    const n = g.columns === "1" ? 1 : g.columns === "3" ? 3 : 2;
+    const cols: [string | undefined, RawImage[] | undefined][] = [
+      [g.column1Type, g.c1],
+      [g.column2Type, g.c2],
+      [g.column3Type, g.c3],
+    ];
+    return cols
+      .slice(0, n)
+      .flatMap(([type, imgs]) => (type === "video" ? [] : (imgs ?? [])));
+  });
 }
 
 // What the filter grid's cells cycle: the opening few stills, at about the
@@ -73,11 +111,20 @@ function stillsFrom(slides: RawStill[] | undefined): RawImage[] {
 // `video` is the project's single video slide, if it has one — the teaser
 // plays it in place of the thumbnail. Projects carry at most one. `slides` is
 // every gallery still, which the teaser cycles through instead when there's no
-// video — single images and whole multi-image uploads alike.
+// video — single images and whole multi-image uploads alike. A project with an
+// empty gallery cycles the first few images from its column bodies instead
+// (`columnImages`, see `columnStills`).
 const LIST_QUERY = `*[_type == "project" && defined(thumbnail)] | order(orderRank) {
   _id, title, "slug": slug.current, category, tags, thumbnail,
   "video": gallery[_type == "videoSlide"][0].videoUrl,
-  "slides": gallery[_type == "image" || _type == "imagesSlide"]{ ..., images[] }
+  "slides": gallery[_type == "image" || _type == "imagesSlide"]{ ..., images[] },
+  "hasGallery": count(gallery) > 0,
+  "columnImages": columnsContent[]{
+    columns, column1Type, column2Type, column3Type,
+    "c1": column1[_type == "image"],
+    "c2": column2[_type == "image"],
+    "c3": column3[_type == "image"]
+  }
 }`;
 
 /**
@@ -99,6 +146,11 @@ export function usePortfolioItems(): PortfolioItem[] | null {
       const next: PortfolioItem[] = [];
       for (const row of rows) {
         if (!inPortfolio(row.category)) continue;
+        // Only a project whose gallery is empty — no stills and no video —
+        // borrows its first few column images for the teaser.
+        const stills = row.hasGallery
+          ? stillsFrom(row.slides)
+          : columnStills(row.columnImages).slice(0, COLUMN_STILLS);
         next.push({
           id: row._id,
           title: row.title,
@@ -112,7 +164,7 @@ export function usePortfolioItems(): PortfolioItem[] | null {
           // active teaser holds them all on the GPU at once. 1280x720 matches
           // the cap the teaser video already renders at, on a plane that is at
           // most window-sized.
-          slides: stillsFrom(row.slides).map((img) =>
+          slides: stills.map((img) =>
             urlFor(img)
               .width(1280)
               .height(720)
@@ -120,7 +172,7 @@ export function usePortfolioItems(): PortfolioItem[] | null {
               .auto("format")
               .url(),
           ),
-          gridSlides: stillsFrom(row.slides)
+          gridSlides: stills
             .slice(0, GRID_STILLS)
             .map((img) =>
               urlFor(img)

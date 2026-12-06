@@ -683,8 +683,9 @@ shared one before adding a `duration-*`.
   group's centring. Each body column also carries a **Padded** checkbox
   (`column1Padded`, on by default, and unset counts as on): padded, a 1
   Column group is held to a centred 75ch and a 2-column cell keeps its
-  `p-6`; unpadded, they lose that, so an image is not shrunk to a line's
-  width. Not offered on 3-column groups, which have no inset to remove. The option is in the shared studio schema
+  `p-6`; unpadded, both run to the group's own edges with no inset at all,
+  so an unpadded single column lines up with an unpadded pair beneath it
+  and an image is not shrunk to a line's width. Not offered on 3-column groups, which have no inset to remove. The option is in the shared studio schema
   (`src/sanity/schemaTypes/columnsContentField.js` in the box-creative
   repo, which also renders it on box-creative's own site from the same
   dataset — change the two together or a 1-column group shows there as a
@@ -863,7 +864,10 @@ shared one before adding a `duration-*`.
   because a module the server reads cannot import a React hook — see the hard
   rules — and `portfolios.ts` re-exports them so client code still has one
   import. Each project also carries `tags`, a list of slugs (see
-  `lib/tags.ts`). Gallery `imagesSlide` entries (multi-image uploads) are
+  `lib/tags.ts`). **A project with an empty gallery** (no stills and no
+  video) takes its teaser's slideshow from the images in its column
+  bodies instead — the first three, in reading order, skipping Video
+  columns and any column the group's count hides (`columnStills`). Gallery `imagesSlide` entries (multi-image uploads) are
   flattened into single slides here, so nothing downstream knows about them.
 - **`lib/routes.ts`** — every URL on the site and the one place that maps
   between them and app state. There are two: `/`, and `/<slug>` for an open
