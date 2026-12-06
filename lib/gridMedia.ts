@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import type { PortfolioItem } from "./portfolios";
 import { getVideoEmbedSrc } from "./videoEmbed";
+import { SLIDE_MS } from "./teaserSlides";
 import {
   attachHls,
   createVideoElement,
@@ -47,8 +48,6 @@ const GRID_TEXTURE_FPS = 24;
 const PLAYBACK_RATE = 3;
 /** Native HLS trick-plays above 2x — keyframes only. See lib/teaserVideo. */
 const NATIVE_HLS_MAX_RATE = 2;
-/** How long each still holds, matching the strip's slideshow. */
-const SLIDE_MS = 800;
 
 interface PoolSlot {
   video: HTMLVideoElement;

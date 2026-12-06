@@ -430,7 +430,8 @@ shared one before adding a `duration-*`.
   swirl/chroma effect (desktop only; its numbers live in `lib/pointerFx.ts`,
   shared with the intro shape). Teasers show the project thumbnail; the
   active one swaps in a looping video (`lib/teaserVideo.ts`) or cycles the
-  project's first gallery stills (`lib/teaserSlides.ts`), but only while the
+  project's thumbnail then its gallery stills, a hard cut every `SLIDE_MS`
+  (1.6s, shared with the grid's cells; `lib/teaserSlides.ts`), but only while the
   gallery is fully at rest. It takes every item in the portfolio plus
   `order`, the indices it should show, in sequence — the strip's order and
   the grid's reading order alike — so the engine counts *slots* in `order`
@@ -681,7 +682,10 @@ shared one before adding a `duration-*`.
   it is a second body field, with full-size type and image spacing, so an
   author can put running copy *after* a group without it inheriting the
   group's centring. Each body column also carries a **Padded** checkbox
-  (`column1Padded`, on by default, and unset counts as on): padded, a 1
+  (`column1Padded`, ticked when a column is created; **unset counts as
+  off**, because the studio draws an unset box as unticked and an author
+  who sees it off expects it off — reading unset as on padded NoHo's first
+  image while its box looked empty): padded, a 1
   Column group is held to a centred 75ch and a 2-column cell keeps its
   `p-6`; unpadded, both run to the group's own edges with no inset at all,
   so an unpadded single column lines up with an unpadded pair beneath it

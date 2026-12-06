@@ -6,7 +6,9 @@ import * as THREE from "three";
 import { overWhite } from "./textures";
 
 // How long each frame holds. No transition — it's a hard cut between stills.
-const SLIDE_MS = 800;
+// Shared with the grid's cells (lib/gridMedia) so a teaser keeps its pace
+// when it moves between the two. It was 800, which read as a flicker.
+export const SLIDE_MS = 1600;
 
 export interface TeaserSlides {
   /** Current still, or null when the thumbnail should show. */
@@ -15,9 +17,8 @@ export interface TeaserSlides {
 
 /**
  * Cycles a teaser through its project's gallery stills, holding SLIDE_MS on
- * each and looping. The thumbnail is not one of the frames — it is what an
- * inactive teaser shows, and what this one shows only until the first still
- * decodes. Only the active item loads anything, and it drops straight back to
+ * each and looping. The thumbnail is the run's first frame (see
+ * `usePortfolioItems`), and also what shows until that frame decodes. Only the active item loads anything, and it drops straight back to
  * the thumbnail the moment it stops being active.
  *
  * Stills are published as they decode rather than in one batch at the end: a

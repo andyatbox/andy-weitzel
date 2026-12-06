@@ -17,7 +17,7 @@ export interface PortfolioItem {
   slug: string;
   /** Raw embed markup/URL of the project's single video, when it has one. */
   video?: string;
-  /** Up to 3 gallery stills, cycled on the teaser when there's no video. */
+  /** The thumbnail then the gallery stills, cycled on the teaser when there's no video. */
   slides?: string[];
   /**
    * The same stills at cell size and only the first few, for the filter
@@ -151,6 +151,12 @@ export function usePortfolioItems(): PortfolioItem[] | null {
         const stills = row.hasGallery
           ? stillsFrom(row.slides)
           : columnStills(row.columnImages).slice(0, COLUMN_STILLS);
+        // The thumbnail opens the cycle, so the slideshow comes back round
+        // to the picture the teaser rests on rather than leaving it the
+        // moment the first still lands. Only when there is a cycle at all: a
+        // project with no stills keeps its thumbnail still, not a one-frame
+        // slideshow of it.
+        const frames = stills.length ? [row.thumbnail, ...stills] : [];
         next.push({
           id: row._id,
           title: row.title,
@@ -164,7 +170,7 @@ export function usePortfolioItems(): PortfolioItem[] | null {
           // active teaser holds them all on the GPU at once. 1280x720 matches
           // the cap the teaser video already renders at, on a plane that is at
           // most window-sized.
-          slides: stills.map((img) =>
+          slides: frames.map((img) =>
             urlFor(img)
               .width(1280)
               .height(720)
@@ -172,7 +178,7 @@ export function usePortfolioItems(): PortfolioItem[] | null {
               .auto("format")
               .url(),
           ),
-          gridSlides: stills
+          gridSlides: frames
             .slice(0, GRID_STILLS)
             .map((img) =>
               urlFor(img)
@@ -242,7 +248,7 @@ export interface ColumnsGroup {
   column1Type?: "body" | "video";
   column2Type?: "body" | "video";
   column3Type?: "body" | "video";
-  /** Unset counts as true; false lets a body column run edge to edge. */
+  /** Only true pads; unset (shown unticked in the studio) runs edge to edge. */
   column1Padded?: boolean;
   column2Padded?: boolean;
   column3Padded?: boolean;
