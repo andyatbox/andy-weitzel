@@ -26,12 +26,8 @@ const STRIPES = [
  * monogram for 3s between slides. Inherits color via fill="currentColor" — set
  * text color to tint.
  *
- * It briefly took a `still` prop, for the off-white field that showed behind
- * the panel while it was parked at the window's edge: that mark was being
- * uncovered by a slide of its own, so a second motion inside it read as a
- * glitch. The field and the slide are both gone — the gate fades off the
- * gallery instead — and with them the only caller that wanted the art without
- * its animation.
+ * `still` holds it at rest: the landing's mark, which has the reel moving
+ * behind it, so the stripes sliding over the film would be a second motion.
  */
 export default function LogoMark({
   className,

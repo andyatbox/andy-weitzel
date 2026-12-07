@@ -77,7 +77,7 @@ const MARK_BAND_FILL = 0.92;
  * white whatever is beneath it and black resolves to exactly what is beneath
  * it, so the plate reads as a white page and the mark's black letterforms
  * read as windows cut through it. Nothing is masked, clipped or drawn twice;
- * there is one copy of the art, the animated one the rail uses, and it
+ * there is one copy of the art, held still, and it
  * carries film because of what it is painted over.
  *
  * That only holds while nothing between the plate and the canvas isolates
@@ -292,9 +292,10 @@ export default function AgentIntro({
       />
 
       {/* The plate: white, the full section, screened over everything above.
-          The mark's black is the hole the reel shows through — and it is the
-          animated mark, so the stripes slide and the film behind them is
-          uncovered a slice at a time. No z-index, deliberately; see the
+          The mark's black is the hole the reel shows through. It is held
+          still here (the stripes don't slide, as they do in the navbar's
+          mark): the film is the movement, and a second one over it is noise.
+          No z-index, deliberately; see the
           component note. */}
       <div
         aria-hidden
@@ -311,7 +312,7 @@ export default function AgentIntro({
             ...markIn,
           }}
         >
-          <LogoMark className="h-full w-full text-black" />
+          <LogoMark still className="h-full w-full text-black" />
         </div>
       </div>
 

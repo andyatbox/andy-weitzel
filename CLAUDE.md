@@ -134,9 +134,10 @@ shared one before adding a `duration-*`.
   with `mix-blend-mode: screen` over the reel's box: under screen white
   stays white whatever is beneath it and black resolves to exactly what is
   beneath it, so the plate reads as the page and the mark's black
-  letterforms read as windows cut through it. It is the same animated
-  `LogoMark` the bar uses, with nothing done to it: it carries film because
-  of what it is painted over. The page behind the plate is **black**, which
+  letterforms read as windows cut through it. It is the same
+  `LogoMark` the bar uses, but held `still` — the film is the movement, and
+  the stripes sliding over it was a second one: it carries film because of
+  what it is painted over. The page behind the plate is **black**, which
   is what the holes show before the stream arrives and if it never does — a
   white page there would leave the mark invisible rather than filmless.
   The gate was copy over a full-bleed film until 2026-12-01: a column
@@ -371,12 +372,10 @@ shared one before adding a `duration-*`.
 - **`components/LogoMark.tsx`** — the AW monogram: stripes sliding through a
   parallelogram clip (`.logo-slide` in globals.css). The slide is exactly five
   stripes (312.9721 units), so the last frame equals the first and the loop is
-  seamless — keep that if the art changes. There are two on the site and both
-  animate: the big one knocked out of the landing's plate, and the small one
-  in the navbar's lockup — which is also the way back to the landing, so it
-  is the same mark in both of its states. It briefly took a `still` prop, for
-  the field the old slide-in uncovered; that field and its one caller went
-  together.
+  seamless — keep that if the art changes. There are two on the site: the big one
+  knocked out of the landing's plate, which is `still` (the reel behind it is
+  the motion there), and the small one in the navbar's lockup, which slides —
+  and which is also the way back to the landing.
 - **`components/FilterPanel.tsx`** — what takes the rail's place while the
   gallery is in grid form: the tags as pills, with a back arrow at the left of
   the header and Reset at the right. An arrow rather than a close X or an
@@ -429,8 +428,8 @@ shared one before adding a `duration-*`.
   image planes with bend distortion, additive-blended RGB shift, and a cursor
   swirl/chroma effect (desktop only; its numbers live in `lib/pointerFx.ts`,
   shared with the intro shape). Teasers show the project thumbnail; the
-  active one swaps in a looping video at its own speed (`lib/teaserVideo.ts`;
-  it ran at 3x until 2026-12) or cycles the
+  active one swaps in a looping video at 1.5x (`lib/teaserVideo.ts`;
+  it ran at 3x until 2026-12, then at 1x) or cycles the
   project's thumbnail then its gallery stills, a hard cut every `SLIDE_MS`
   (1.6s, shared with the grid's cells; `lib/teaserSlides.ts`), but only while the
   gallery is fully at rest. It takes every item in the portfolio plus
