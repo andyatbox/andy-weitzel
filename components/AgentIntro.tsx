@@ -30,6 +30,13 @@ import { MARK_AT, MARK_MS, rise } from "@/lib/entrance";
 // comes in with the mark black and the film fades into it when it lands.
 const REEL_WAIT_MS = 2500;
 
+// The mark arrives solid black, so the first thing read is the logo itself,
+// and the reel fades up inside it this long after the arrival begins, over
+// REEL_FADE_MS. Once only: coming back up from the work, the film is already
+// there.
+const REEL_HOLD_MS = 2000;
+const REEL_FADE_MS = 1500;
+
 // The mark's own proportions (LogoMark's viewBox), which the reel's box and
 // the plate's hole both have to agree with.
 const LOGO_ASPECT = 250 / 128.4459;
@@ -185,6 +192,14 @@ export default function AgentIntro({
     return () => cancelAnimationFrame(id);
   }, [ready, entered, onEnter]);
 
+  // The reel stays behind black until the logo has been seen as a logo.
+  const [reelShown, setReelShown] = useState(false);
+  useEffect(() => {
+    if (!entered || reelShown) return;
+    const t = setTimeout(() => setReelShown(true), REEL_HOLD_MS);
+    return () => clearTimeout(t);
+  }, [entered, reelShown]);
+
   const rowIn = (shown: boolean): React.CSSProperties => ({
     opacity: shown ? 1 : 0,
     transform: shown ? "none" : "translateY(8px)",
@@ -288,6 +303,23 @@ export default function AgentIntro({
           top: centerY,
           transform: "translate(-50%, -50%)",
           ...markIn,
+        }}
+      />
+
+      {/* Black over the reel until it is time to show it: the mark reads as
+          a plain black logo first, and the film fades up into it. Below the
+          plate, and the plate's own blend is untouched — this is just more
+          black under it, the same black the page is. */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute left-1/2 bg-black"
+        style={{
+          ...reelBox,
+          top: centerY,
+          transform: "translate(-50%, -50%)",
+          ...markIn,
+          opacity: reelShown ? 0 : 1,
+          transition: `${markIn.transition}, opacity ${REEL_FADE_MS}ms ease`,
         }}
       />
 

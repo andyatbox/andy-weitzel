@@ -183,7 +183,10 @@ shared one before adding a `duration-*`.
   it in and then mostly thrown away — sized to the mark, `cover` crops for
   the mark, and what survives is chosen rather than left over. A little
   larger than the mark so the crop has a margin to be wrong by: a video
-  that lands a pixel off still has picture under every hole. Its darkening
+  that lands a pixel off still has picture under every hole. The mark **arrives
+  black** and the reel fades up inside it `REEL_HOLD_MS` (2s) later, over
+  `REEL_FADE_MS`, so the first thing read is the logo — a black layer over
+  the reel's box, under the plate, so the blend is untouched. Its darkening
   tint is **one** DOM layer at 20% over that box; the shader's own
   `REEL_DIM` is gone, because the two used to compound into a number nobody
   could name. What the pointer does there is the **gallery teasers' own
