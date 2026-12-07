@@ -25,10 +25,15 @@ both placed by a single number (`lib/PageScroll.ts`) that a single loop in
 `PortfolioApp` writes to three `translateY`s. The portfolio is no longer
 *launched over* the landing; it is under it.
 
-The journey between them is asked for by name and never by gesture: the
-navbar's **Portfolio** pill goes down, the navbar's **logo** comes back, and
-a wheel or a drag does nothing at all until you are at the work, where it
-belongs to the gallery. It did briefly answer the wheel, and that is exactly
+The journey between them is asked for by name: the navbar's **Portfolio**
+pill goes down (as does a bouncing chevron at the foot of the landing), and
+the navbar's **logo** comes back. A wheel down or a swipe up on the landing
+is read as **one press of that pill** and nothing more: it disarms the
+instant it fires, the rest of the gesture (a trackpad's momentum) is
+swallowed until the wheel goes quiet at the work, and it is armed again only
+once the page is back at rest on the landing (`landingArmedRef` /
+`swallowWheelRef` in `PortfolioApp`). At the work the wheel belongs to the
+gallery. It did briefly answer the wheel, and that is exactly
 the thing to not reintroduce: the same gesture was both "go to the
 portfolio" and "read the portfolio", so a notch on the landing scrolled the
 teasers of a gallery nobody had arrived at yet.

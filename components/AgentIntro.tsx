@@ -74,6 +74,10 @@ export const landingEdge = (width: number) => (width < 640 ? 26 : 34);
 // short window, where they would not.
 const MARK_BAND_FILL = 0.92;
 
+// When the chevron at the foot of the landing arrives, after the navbar's
+// own items have risen in.
+const CHEVRON_AT = 1600;
+
 // The mark's overall size, applied after the fits above, so it shrinks the
 // same share whichever of them binds.
 const MARK_SCALE = 0.88;
@@ -114,6 +118,7 @@ export default function AgentIntro({
   warp,
   entered,
   onEnter,
+  onDown,
 }: {
   width: number;
   height: number;
@@ -129,6 +134,9 @@ export default function AgentIntro({
   entered: boolean;
   /** Everything the arrival waits on is in. */
   onEnter: () => void;
+  /** The chevron at the foot of the landing: the same journey as the
+   *  navbar's Portfolio pill. */
+  onDown: () => void;
   /** A nav link is under the cursor: the reel inside the mark warps. */
   warp: boolean;
 }) {
@@ -394,6 +402,41 @@ export default function AgentIntro({
             />
           )}
         </div>
+
+        {/* A down chevron, bottom centre, in the strip of air under the
+            resting navbar: the only hint on the landing that the work is
+            below. It bounces gently, arrives after the bar, and is the same
+            journey as the Portfolio pill — as is a wheel or a swipe on the
+            landing (see PortfolioApp). */}
+        <button
+          type="button"
+          aria-label="Go to the portfolio"
+          onClick={onDown}
+          className="absolute left-1/2 flex -translate-x-1/2 items-center justify-center"
+          style={{
+            bottom: 0,
+            height: edge,
+            width: 48,
+            opacity: entered ? 1 : 0,
+            pointerEvents: entered ? "auto" : "none",
+            transition: `opacity 1s ease ${CHEVRON_AT}ms`,
+          }}
+        >
+          <svg
+            aria-hidden
+            className="landing-chevron"
+            width={isPhone ? 16 : 20}
+            height={isPhone ? 9 : 11}
+            viewBox="0 0 20 11"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.5}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M1 1.5 10 9.5 19 1.5" />
+          </svg>
+        </button>
       </div>
     </div>
   );

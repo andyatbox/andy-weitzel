@@ -38,6 +38,11 @@ import Cursor from "./Cursor";
 
 const DRAG_MULTIPLIER = 1.6;
 const FLING_MULTIPLIER = 14;
+// How long the wheel has to be still, at the work, before the tail of the
+// gesture that sent the page there stops being swallowed.
+const WHEEL_QUIET_MS = 200;
+// How far a finger has to travel up the landing to count as a swipe.
+const SWIPE_PX = 30;
 
 /**
  * What is left of the teaser gallery once a project is open: a column down
@@ -169,6 +174,16 @@ export default function PortfolioApp({
   // The page's own scroll: the landing down on to the work, and the lock at
   // the end of it. Read and written by one rAF loop (see the page loop
   // below), which is also what places all three fixed layers.
+  // A wheel or a swipe on the landing is read once as the Portfolio pill.
+  // Disarmed the instant it fires (or the pill or chevron is used), and armed
+  // again only when the page is back at rest on the landing — so one gesture
+  // is one journey, and nothing the same gesture does afterwards counts.
+  const landingArmedRef = useRef(!initialInPortfolio);
+  // After a gesture has sent the page down, the rest of it (a trackpad's
+  // momentum runs on for a second or more) is swallowed until the wheel has
+  // gone quiet *at the work*, so its tail doesn't also scroll the teasers.
+  const swallowWheelRef = useRef(false);
+  const lastWheelAtRef = useRef(0);
   const pageRef = useRef<PageScroll | null>(null);
   if (!pageRef.current) pageRef.current = new PageScroll();
   const page = pageRef.current;
@@ -325,6 +340,7 @@ export default function PortfolioApp({
     // the same page one viewport down. The count still wants to know, so it
     // is an event instead of a page view — see lib/analytics.
     go({ slug: null });
+    landingArmedRef.current = false;
     // The pill was under the cursor and is about to ride away from it.
     setNavHover(false);
     page.end();
@@ -650,12 +666,14 @@ export default function PortfolioApp({
     // or the gallery's own strip. An open project takes neither — the sheet
     // scrolls itself.
     //
-    // Never the page. A wheel on the landing used to move the page down on to
-    // the work, which meant the same gesture was both "go to the portfolio"
-    // and "read the portfolio": a notch on the landing scrolled the teasers
-    // of a gallery nobody had arrived at yet. The journey has its own control
-    // now (the bar's Portfolio button), and on the landing a wheel does
-    // nothing at all.
+    // Never the page as a scroll. A wheel on the landing used to move the page
+    // down on to the work, which meant the same gesture was both "go to the
+    // portfolio" and "read the portfolio": a notch on the landing scrolled
+    // the teasers of a gallery nobody had arrived at yet. What it does now is
+    // press the Portfolio pill, once: the first wheel down (or swipe up) on
+    // the landing starts the journey and disarms itself, the rest of that
+    // gesture is swallowed until it has gone quiet at the work, and nothing
+    // arms it again until the page is back at rest on the landing.
     const onWheel = (e: WheelEvent) => {
       if (infoOpenRef.current) return;
       // The window swallows wheels to drive the gallery, so the one place on
@@ -669,8 +687,28 @@ export default function PortfolioApp({
           : e.deltaMode === 2
             ? e.deltaY * window.innerHeight
             : e.deltaY;
-      // On the landing there is nothing under the wheel to move.
-      if (!atWorkRef.current) return;
+      const now = performance.now();
+      // The tail of the gesture that sent the page down: swallowed until the
+      // wheel has gone quiet for a beat at the work.
+      if (swallowWheelRef.current) {
+        const quiet = now - lastWheelAtRef.current > WHEEL_QUIET_MS;
+        lastWheelAtRef.current = now;
+        if (!atWorkRef.current || !quiet) {
+          e.preventDefault();
+          return;
+        }
+        swallowWheelRef.current = false;
+      }
+      // On the landing a wheel down is read once as the Portfolio pill.
+      if (!atWorkRef.current) {
+        if (landingArmedRef.current && delta > 0) {
+          e.preventDefault();
+          swallowWheelRef.current = true;
+          lastWheelAtRef.current = now;
+          goToWork();
+        }
+        return;
+      }
       // With a project open the region is two scrollers side by side: the
       // teaser column answers a wheel over itself, and everything else is
       // the project sheet's own (it listens for its own wheel, eased — see
@@ -793,7 +831,31 @@ export default function PortfolioApp({
     window.addEventListener("pointermove", onPointerMove);
     window.addEventListener("pointerup", onPointerUp);
     window.addEventListener("pointercancel", onPointerCancel);
+
+    // A swipe up on the landing, on touch, is the same one-shot as a wheel
+    // down. Touch events rather than the pointer stream above: the browser
+    // may claim a vertical pan for itself and cancel the pointer before it
+    // has travelled anywhere.
+    let touchY: number | null = null;
+    const onTouchStart = (e: TouchEvent) => {
+      touchY =
+        !atWorkRef.current && landingArmedRef.current && !infoOpenRef.current
+          ? e.touches[0]?.clientY ?? null
+          : null;
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (touchY == null || !landingArmedRef.current) return;
+      const y = e.touches[0]?.clientY;
+      if (y != null && touchY - y > SWIPE_PX) {
+        touchY = null;
+        goToWork();
+      }
+    };
+    window.addEventListener("touchstart", onTouchStart, { passive: true });
+    window.addEventListener("touchmove", onTouchMove, { passive: true });
     return () => {
+      window.removeEventListener("touchstart", onTouchStart);
+      window.removeEventListener("touchmove", onTouchMove);
       window.removeEventListener("wheel", onWheel);
       window.removeEventListener("pointerdown", onPointerDown);
       window.removeEventListener("pointermove", onPointerMove);
@@ -810,6 +872,7 @@ export default function PortfolioApp({
     openProject,
     openFromGrid,
     goToProject,
+    goToWork,
     isTouch,
   ]);
 
@@ -1003,6 +1066,13 @@ export default function PortfolioApp({
         atWorkRef.current = here;
         setAtWork(here);
         if (here) reachedWork();
+      }
+
+      // Back at rest on the landing: a wheel or a swipe may send the page
+      // down again.
+      if (page.settled && !page.locked && page.current === 0) {
+        landingArmedRef.current = true;
+        swallowWheelRef.current = false;
       }
 
       if (page.settled) {
@@ -1406,6 +1476,7 @@ export default function PortfolioApp({
           warp={!isTouch && navHover && !atWork}
           entered={entered}
           onEnter={enter}
+          onDown={goToWork}
         />
       </div>
 

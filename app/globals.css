@@ -424,6 +424,28 @@ body.cursor-teaser .x-cursor .x-cursor__dot {
   }
 }
 
+/* ───────── Landing chevron (components/AgentIntro.tsx) ───────── */
+/* A slight bounce: down and back, then a rest, so it reads as a nudge rather
+   than as something vibrating. */
+@keyframes landing-chevron {
+  0%,
+  50%,
+  100% {
+    transform: translateY(-2px);
+  }
+  25% {
+    transform: translateY(3px);
+  }
+}
+.landing-chevron {
+  animation: landing-chevron 1.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .landing-chevron {
+    animation: none;
+  }
+}
+
 /* ───────── Project scroll hint (components/project/ScrollHint.tsx) ───────── */
 
 /* The arrow runs out from behind the label, holds, then leaves past its own
