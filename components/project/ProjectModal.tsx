@@ -192,19 +192,20 @@ export default function ProjectModal({
 
 /**
  * The head of the open project, under its title: the teaser's own thumbnail,
- * rounded, and under it a row of labelled facts — the tags (as words, comma
- * separated, not pills) then Client, Industry and Roles from the CMS. A fact
- * with nothing in it is left out rather than shown empty.
+ * rounded, and under it a row of labelled facts — Roles, which is Creative
+ * Direction followed by the project's tags (as words, comma separated, not
+ * pills), then Client, Industry and Awards from the CMS. A fact with nothing
+ * in it is left out rather than shown empty.
  */
 function ProjectHead({ content }: { content: ProjectContent }) {
   const facts = [
     {
-      label: "Tags",
-      value: content.tags?.length ? content.tags.map(tagLabel).join(", ") : "",
+      label: "Roles",
+      value: ["Creative Direction", ...(content.tags ?? []).map(tagLabel)].join(", "),
     },
     { label: "Client", value: content.client?.trim() ?? "" },
     { label: "Industry", value: content.industry?.trim() ?? "" },
-    { label: "Roles", value: content.roles?.trim() ?? "" },
+    { label: "Awards", value: content.awards?.trim() ?? "" },
   ].filter((f) => f.value);
 
   if (!content.thumbnail?.asset && !facts.length) return null;

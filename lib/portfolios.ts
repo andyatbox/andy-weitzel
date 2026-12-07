@@ -309,14 +309,14 @@ export interface ProjectContent {
   /** Short facts shown beside the tags under the thumbnail. */
   client?: string;
   industry?: string;
-  roles?: string;
+  awards?: string;
   gallery?: GallerySlide[];
   body?: PortableTextBlock[];
   columnsContent?: ColumnsGroup[];
 }
 
 const PROJECT_QUERY = `*[_type == "project" && slug.current == $slug][0]{
-  _id, title, category, tags, client, industry, roles,
+  _id, title, category, tags, client, industry, awards,
   thumbnail{ ..., asset-> },
   gallery[]{
     ...,
