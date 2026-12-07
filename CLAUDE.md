@@ -684,7 +684,7 @@ shared one before adding a `duration-*`.
   it — Roles (always "Creative Direction", then the project's tags as
   comma-separated words, not pills), then Client, Industry and Awards, three
   plain text fields in the studio's `project` schema; an empty one is left
-  out. Below that, `ProjectGallery` (the image/video slider),
+  out, and from `md` up the row divides into as many columns as are left. Below that, `ProjectGallery` (the image/video slider),
   `ProjectPortableText`, `ProjectColumns` (the `columnsContent` groups from
   Sanity, each with an optional title (`intro`, an h2 centred over the
   group with a 2px rule as wide as its words), and each column switched

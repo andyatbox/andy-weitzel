@@ -197,6 +197,16 @@ export default function ProjectModal({
  * pills), then Client, Industry and Awards from the CMS. A fact with nothing
  * in it is left out rather than shown empty.
  */
+// From md up the row is divided by however many facts there are, so three
+// share the width rather than leaving a fourth column empty. Spelled out
+// whole so Tailwind can find the classes.
+const FACT_COLS: Record<number, string> = {
+  1: "md:grid-cols-1",
+  2: "md:grid-cols-2",
+  3: "md:grid-cols-3",
+  4: "md:grid-cols-4",
+};
+
 function ProjectHead({ content }: { content: ProjectContent }) {
   const facts = [
     {
@@ -225,7 +235,7 @@ function ProjectHead({ content }: { content: ProjectContent }) {
       {facts.length > 0 && (
         <dl
           data-reveal
-          className="mt-8 grid grid-cols-2 gap-x-8 gap-y-6 text-left md:grid-cols-4"
+          className={`mt-8 grid grid-cols-2 gap-x-8 gap-y-6 text-left ${FACT_COLS[facts.length]}`}
         >
           {facts.map((f) => (
             <div key={f.label}>
