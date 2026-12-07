@@ -108,25 +108,15 @@ function Column({
 export default function ProjectColumns({
   groups,
   active = true,
-  first = false,
 }: {
   groups?: ColumnsGroup[];
   /** False once the project is closing: any column video is paused. */
   active?: boolean;
-  /** Nothing above these groups but the title: they start flush under it,
-   *  with no air above the first group or the first picture in it. */
-  first?: boolean;
 }) {
   if (!groups?.length) return null;
 
   return (
-    <div
-      className={
-        first
-          ? "mb-12 space-y-16 [&>div:first-child_figure:first-of-type]:mt-0"
-          : "my-12 space-y-16"
-      }
-    >
+    <div className="my-12 space-y-16">
       {groups.map((group, i) => {
         if (group.columns === "1") {
           return (
