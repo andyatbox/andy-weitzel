@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import LogoMark from "./LogoMark";
+import IntroCube from "./IntroCube";
 import WeatherPanel from "./WeatherPanel";
 import type { Greeting } from "@/app/api/greeting/route";
 import { MARK_AT, MARK_MS, rise } from "@/lib/entrance";
@@ -17,7 +18,7 @@ import { MARK_AT, MARK_MS, rise } from "@/lib/entrance";
 // would scroll the teasers of a gallery nobody has arrived at yet. The row of
 // links along the bottom is gone too, because that row is the site's one
 // navbar now and it travels (see SiteNav). What is left here is the landing
-// itself: the still AW mark and the visitor's own weather
+// itself: the mark with the reel inside it and the visitor's own weather
 // above it.
 //
 // It had a black stroke contouring the window with a "scroll for portfolio"
@@ -25,8 +26,22 @@ import { MARK_AT, MARK_MS, rise } from "@/lib/entrance";
 // an instruction for a gesture that no longer does anything, and the stroke
 // was the thing the note needed to sit on.
 
-// The mark's own proportions (LogoMark's viewBox).
+// The longest the arrival waits for the reel's first frame. Past it the page
+// comes in with the mark black and the film fades into it when it lands.
+const REEL_WAIT_MS = 2500;
+
+// The mark's own proportions (LogoMark's viewBox), which the reel's box and
+// the plate's hole both have to agree with.
 const LOGO_ASPECT = 250 / 128.4459;
+
+// How far the reel's box is drawn outside the mark, each side. The box is
+// what `cover` crops for, so it decides the framing: tight to the mark means
+// the picture is composed for the letterforms rather than for the window and
+// then mostly thrown away. A little larger than the mark rather than exactly
+// it, so the crop has a margin to be wrong by — a video that lands a pixel
+// off, or a mark whose rounding differs by one, still has picture under every
+// hole instead of a hairline of page showing through an edge.
+const VIDEO_BLEED = 15;
 
 // How much of the window the mark takes, by width and by height, with the
 // smaller of the two winning so it always fits both. The height share is the
@@ -53,10 +68,22 @@ export const landingEdge = (width: number) => (width < 640 ? 26 : 34);
 const MARK_BAND_FILL = 0.92;
 
 /**
- * The landing: the AW monogram, still, black on the white page, with the
- * visitor's own weather above. (It used to carry the sizzle reel inside the
- * mark, screened through a white plate; the reel and the plate are gone, and
- * the way back is the git history.)
+ * The landing: the AW monogram with the sizzle reel playing inside it and the
+ * visitor's own weather above.
+ *
+ * The reel is not composited into the mark — it is simply behind it, and the
+ * mark is a hole. A white plate covers the whole section with
+ * `mix-blend-mode: screen` over the reel's box: under screen, white stays
+ * white whatever is beneath it and black resolves to exactly what is beneath
+ * it, so the plate reads as a white page and the mark's black letterforms
+ * read as windows cut through it. Nothing is masked, clipped or drawn twice;
+ * there is one copy of the art, the animated one the rail uses, and it
+ * carries film because of what it is painted over.
+ *
+ * That only holds while nothing between the plate and the canvas isolates
+ * the blend — see the stacking gotcha in CLAUDE.md. The plate and the tint
+ * carry no z-index for that reason, and the copy layer under them is
+ * positioned after them in source order instead.
  *
  * Three rows: the weather sits at the top, the navbar rests at the bottom
  * (rendered by the page, not here, because it leaves), and the mark is
@@ -72,6 +99,8 @@ export default function AgentIntro({
   height,
   navH,
   edge,
+  reelOn,
+  warp,
   entered,
   onEnter,
 }: {
@@ -81,11 +110,16 @@ export default function AgentIntro({
   navH: number;
   /** How far the two rows are held inside the window. */
   edge: number;
+  /** False once the page has settled on the work: the stream is torn down,
+   *  since nothing is looking at it and the gallery has its own to run. */
+  reelOn: boolean;
   /** The arrival has begun. Owned by the page, since the navbar is part of
    *  the same sequence. */
   entered: boolean;
   /** Everything the arrival waits on is in. */
   onEnter: () => void;
+  /** A nav link is under the cursor: the reel inside the mark warps. */
+  warp: boolean;
 }) {
   // Held until the webfonts settle, so the wordmark doesn't reflow from the
   // fallback face mid-fade; capped so a stalled font can't strand the page.
@@ -125,12 +159,22 @@ export default function AgentIntro({
   }, []);
 
   // Nothing arrives until everything it is made of is here: the fonts, the
-  // weather and the navbar's measured height. Then it all comes in as one
-  // sequence (see lib/entrance).
+  // weather, the navbar's measured height and a frame of the reel. Then it
+  // all comes in as one sequence (see lib/entrance).
+  const [reelReady, setReelReady] = useState(false);
+  const onReelReady = useCallback(() => setReelReady(true), []);
+  const [reelWaited, setReelWaited] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setReelWaited(true), REEL_WAIT_MS);
+    return () => clearTimeout(t);
+  }, []);
   const ready =
     fontsReady &&
     greeting !== null &&
-    navH > 0;
+    navH > 0 &&
+    // Off the landing (a link straight to a project) there is no reel to wait
+    // for.
+    (reelReady || reelWaited || !reelOn);
   useEffect(() => {
     if (!ready || entered) return;
     // Two frames, so the hidden state has been painted and there is something
@@ -196,6 +240,11 @@ export default function AgentIntro({
     ),
   );
   const markH = Math.round(markW / LOGO_ASPECT);
+  const reelBox = {
+    width: markW + VIDEO_BLEED * 2,
+    height: markH + VIDEO_BLEED * 2,
+  };
+
   // A phone sets four readings on one line, so its figures are the smaller.
   const panelSize = isPhone
     ? "clamp(13px, 4vw, 20px)"
@@ -204,22 +253,66 @@ export default function AgentIntro({
   return (
     <div
       data-splash
-      className="relative isolate w-full overflow-hidden bg-white"
+      // Black, which is what the mark's holes show until the reel arrives and
+      // what they fall back to if it never does: the plate is white, so black
+      // under it is the only thing the holes can read as. A white page here
+      // would leave the mark invisible rather than merely filmless.
+      className="relative isolate w-full overflow-hidden bg-black"
       style={{ height }}
     >
-      {/* The mark, still: the plain AW monogram, black on the white page. */}
+      {/* The reel, in a box the size of the mark. The wrapper is a line of
+          no height across the window at the mark's own centre: IntroCube
+          centres its box on its container, so a container with nothing to
+          centre in puts it exactly there. */}
+      <div
+        className="absolute left-0 right-0"
+        style={{ top: centerY, height: 0, ...markIn }}
+      >
+        <IntroCube
+          visible={reelOn}
+          warp={warp && reelOn}
+          box={reelBox}
+          onReady={onReelReady}
+        />
+      </div>
+
+      {/* The reel's darkening tint, and the only one: the shader used to dim
+          the picture as well, and the two multiplied into a number nobody
+          could name. Over the box rather than the window, since the box is
+          the only part of the reel anyone ever sees. */}
       <div
         aria-hidden
-        className="pointer-events-none absolute left-1/2"
+        className="pointer-events-none absolute left-1/2 bg-black/20"
         style={{
-          width: markW,
-          height: markH,
+          ...reelBox,
           top: centerY,
           transform: "translate(-50%, -50%)",
           ...markIn,
         }}
+      />
+
+      {/* The plate: white, the full section, screened over everything above.
+          The mark's black is the hole the reel shows through — and it is the
+          animated mark, so the stripes slide and the film behind them is
+          uncovered a slice at a time. No z-index, deliberately; see the
+          component note. */}
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-0 bg-white"
+        style={{ mixBlendMode: "screen" }}
       >
-        <LogoMark still className="h-full w-full text-black" />
+        <div
+          className="absolute left-1/2"
+          style={{
+            width: markW,
+            height: markH,
+            top: centerY,
+            transform: "translate(-50%, -50%)",
+            ...markIn,
+          }}
+        >
+          <LogoMark className="h-full w-full text-black" />
+        </div>
       </div>
 
       {/* The mark's fade in: a sheet of page lifting off it. Over the plate

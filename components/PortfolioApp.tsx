@@ -1398,6 +1398,12 @@ export default function PortfolioApp({
           height={height}
           navH={navH}
           edge={edge}
+          // The landing's own reel runs until the page has settled on the
+          // work and starts again on the way back. Two streams overlap for
+          // the length of the journey, which is the price of neither of them
+          // starting in the frame it is first wanted.
+          reelOn={!atWork}
+          warp={!isTouch && navHover && !atWork}
           entered={entered}
           onEnter={enter}
         />

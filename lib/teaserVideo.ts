@@ -4,14 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { getVideoEmbedSrc } from "./videoEmbed";
 
-// --- Trim/speed. Teasers play the whole video at its own speed. They ran at
-// 3x, to keep a full pass short; that turned every piece of footage into a
-// time-lapse of itself. Set LOOP_SECONDS above 0 to loop only the opening
-// seconds instead (then only the first HLS segments are fetched). Should the
-// rate ever go up again, the native-HLS cap below still holds it under 2x on
-// iOS.
+// --- Trim/speed. Teasers play the whole video at 1.5x. They ran at 3x, to
+// keep a full pass short, which turned every piece of footage into a
+// time-lapse of itself; 1x was then too slow to read as a teaser, and 1.5x is
+// the compromise. Set LOOP_SECONDS above 0 to loop only the opening
+// seconds instead (then only the first HLS segments are fetched). The
+// native-HLS cap below still holds it under 2x on iOS, which 1.5x is already.
 const LOOP_SECONDS = 0;
-const PLAYBACK_RATE = 1;
+const PLAYBACK_RATE = 1.5;
 // Native HLS (iOS) is AVFoundation underneath, which only plays normally up to
 // 2x. Above that it switches to fast-forward trick play — keyframes only —
 // and the teaser stutters through stills. Desktop Safari goes through hls.js
