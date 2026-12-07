@@ -135,7 +135,7 @@ export default function ProjectModal({
               <p className="mx-auto max-w-[75ch] text-center text-black/40">Loading…</p>
             </div>
           ) : (
-            <div className="pt-6">
+            <div>
               {/* No width cap: the slider runs as wide as the gutter allows. */}
               {content.gallery?.length ? (
                 <div data-reveal className={`mx-auto mb-14 ${GUTTER}`}>
@@ -165,7 +165,11 @@ export default function ProjectModal({
               )}
 
               <div className={`mx-auto max-w-8xl ${GUTTER}`}>
-                <ProjectColumns groups={content.columnsContent} active={opened} />
+                <ProjectColumns
+                  groups={content.columnsContent}
+                  active={opened}
+                  first={!content.gallery?.length && !content.body}
+                />
               </div>
             </div>
           )}
