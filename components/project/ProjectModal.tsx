@@ -24,8 +24,8 @@ interface ProjectModalProps {
 }
 
 // The nav — back, then prev/next — is a row at the top left of this region,
-// and the hint is at the top right. The copy clears both by starting below
-// them rather than by being inset past them, which is what the old gutter
+// and the hint is at the bottom right. The copy clears the row by starting
+// below it rather than by being inset past them, which is what the old gutter
 // did when the nav was a tall column down one edge.
 const GUTTER = "px-6 md:px-12 lg:px-20 xl:px-28";
 const HEADER_TOP = "pt-24 lg:pt-[10.5px]";
@@ -190,13 +190,6 @@ export default function ProjectModal({
   );
 }
 
-/**
- * The head of the open project, under its title: the teaser's own thumbnail,
- * rounded, and under it a row of labelled facts — Roles, which is Creative
- * Direction followed by the project's tags (as words, comma separated, not
- * pills), then Client, Industry and Awards from the CMS. A fact with nothing
- * in it is left out rather than shown empty.
- */
 // From md up the row is divided by however many facts there are, so three
 // share the width rather than leaving a fourth column empty. Spelled out
 // whole so Tailwind can find the classes.
@@ -207,13 +200,21 @@ const FACT_COLS: Record<number, string> = {
   4: "md:grid-cols-4",
 };
 
+/**
+ * The head of the open project, under its title: the teaser's own thumbnail,
+ * rounded, and under it a row of labelled facts — Client, then Roles (Creative
+ * Direction followed by the project's tags, as words, comma separated, not
+ * pills), then Industry and Awards. A fact with nothing in it is left out
+ * rather than shown empty, and from md up the last one is set flush right so
+ * the row ends on the sheet's right edge.
+ */
 function ProjectHead({ content }: { content: ProjectContent }) {
   const facts = [
+    { label: "Client", value: content.client?.trim() ?? "" },
     {
       label: "Roles",
       value: ["Creative Direction", ...(content.tags ?? []).map(tagLabel)].join(", "),
     },
-    { label: "Client", value: content.client?.trim() ?? "" },
     { label: "Industry", value: content.industry?.trim() ?? "" },
     { label: "Awards", value: content.awards?.trim() ?? "" },
   ].filter((f) => f.value);
@@ -237,8 +238,11 @@ function ProjectHead({ content }: { content: ProjectContent }) {
           data-reveal
           className={`mt-8 grid grid-cols-2 gap-x-8 gap-y-6 text-left ${FACT_COLS[facts.length]}`}
         >
-          {facts.map((f) => (
-            <div key={f.label}>
+          {facts.map((f, i) => (
+            <div
+              key={f.label}
+              className={i > 0 && i === facts.length - 1 ? "md:text-right" : undefined}
+            >
               <dt className="mb-1.5 text-[11px] uppercase tracking-[0.12em] text-black/55 md:text-xs">
                 {f.label}
               </dt>

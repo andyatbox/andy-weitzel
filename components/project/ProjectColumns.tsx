@@ -59,8 +59,9 @@ function ColumnVideo({ input, active }: { input?: string; active: boolean }) {
 /**
  * Whether a column keeps its inset: the 1 Column group's reading measure, a
  * 2-column cell's padding. Off lets an image run the column's full width
- * rather than being shrunk to a line of text. Only a body column can be
- * unpadded.
+ * rather than being shrunk to a line of text. A video column is never
+ * padded, whatever its box said before it was switched to video: the studio
+ * hides the box then, and a player held to a line's width is too small.
  *
  * Only a box that is actually ticked counts as padded. A column older than
  * the checkbox has no value, and the studio draws that as an empty box — so
@@ -69,7 +70,7 @@ function ColumnVideo({ input, active }: { input?: string; active: boolean }) {
  * default is still on; what is unset is simply what it looks like.
  */
 const padded = (group: ColumnsGroup, n: 1 | 2 | 3) =>
-  group[`column${n}Type`] === "video" || group[`column${n}Padded`] === true;
+  group[`column${n}Type`] !== "video" && group[`column${n}Padded`] === true;
 
 /**
  * One column: its body, or its video if the author switched it to one.

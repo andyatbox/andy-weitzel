@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { NAV_AT, STEP_MS, rise } from "@/lib/entrance";
 import { useMagnetic } from "@/lib/magnetic";
@@ -594,7 +594,7 @@ export default function SiteNav({
   // the bar, the wordmark's inside the phone's open menu. A function rather
   // than two copies, because three labels in two places is exactly the
   // duplication this component exists to have removed.
-  const quietAt = (size: string) => (
+  const quietAt = (size: string, sep?: ReactNode) => (
     <>
       <Arrive on={entered} i={2}>
         <MagneticLink
@@ -606,6 +606,7 @@ export default function SiteNav({
           Work Reel
         </MagneticLink>
       </Arrive>
+      {sep}
       <Arrive on={entered} i={3}>
         <MagneticLink
           onClick={() => onOpenInfo("resume")}
@@ -616,6 +617,7 @@ export default function SiteNav({
           Resume
         </MagneticLink>
       </Arrive>
+      {sep}
       <Arrive on={entered} i={4}>
         <MagneticLink
           onClick={() => onOpenInfo("contact")}
@@ -628,7 +630,24 @@ export default function SiteNav({
       </Arrive>
     </>
   );
-  const quiet = quietAt(linkSize);
+  // The desktop row's gaps. They were `justify-between`, which keeps a slot
+  // for the pill even once it has gone over an open project and so left a
+  // gap twice the others between the lockup and Work Reel. Spacers that grow
+  // do the same sharing at rest, and the one after the pill can ease to
+  // nothing with it, so the three links spread to fill the room it gave up.
+  // The basis is the old `gap-x-6`, the least any gap may be.
+  const spacer = (gone = false) => (
+    <span
+      aria-hidden
+      className="shrink-0"
+      style={{
+        flexGrow: gone ? 0 : 1,
+        flexBasis: gone ? 0 : 24,
+        transition: `flex-grow ${PILL_MS}ms ${PILL_EASE}, flex-basis ${PILL_MS}ms ${PILL_EASE}`,
+      }}
+    />
+  );
+  const quiet = quietAt(linkSize, spacer());
 
   return (
     <div
@@ -744,25 +763,45 @@ export default function SiteNav({
             </Arrive>
           </div>
         ) : (
-          /* Five children, not three groups, so `justify-between` puts an
-             equal gap between every one of them instead of bunching the
-             three quiet links into a block at the right. The lockup is the
-             first child and so is flush against the left gutter — which is
-             the one thing here that must not move, since the landing's
-             weather row starts on that same line. `quiet` is a fragment, so
-             its three buttons land in this row directly rather than inside a
-             box of their own. */
+          /* Five children with a growing spacer between each, not three
+             groups, so every gap is equal instead of the three quiet links
+             bunching into a block at the right. The lockup is the first
+             child and so is flush against the left gutter — which is the one
+             thing here that must not move, since the landing's weather row
+             starts on that same line. `quiet` is a fragment, so its three
+             buttons land in this row directly rather than inside a box of
+             their own.
+
+             Over an open project the pill's slot closes as it fades: a grid
+             track eased from 1fr to 0fr, which (unlike a width) follows the
+             pill's real width, reset X and all, without measuring it. Clipped
+             only while closed, so the pill's lean is never cut at rest. */
           <div
             data-navrow
-            className={`flex w-full items-center justify-between gap-x-6 ${gutter}`}
+            className={`flex w-full items-center ${gutter}`}
             style={{ paddingTop: 20, paddingBottom: 20 }}
           >
             <Arrive on={entered} i={0}>
               {lockup}
             </Arrive>
+            {spacer()}
             <Arrive on={entered} i={1}>
-              {pill}
+              <div
+                className="grid"
+                style={{
+                  gridTemplateColumns: pillGone ? "0fr" : "1fr",
+                  transition: `grid-template-columns ${PILL_MS}ms ${PILL_EASE}`,
+                }}
+              >
+                <div
+                  className="min-w-0"
+                  style={{ overflow: pillGone ? "hidden" : "visible" }}
+                >
+                  {pill}
+                </div>
+              </div>
             </Arrive>
+            {spacer(pillGone)}
             {quiet}
           </div>
         )}

@@ -53,7 +53,7 @@ project narrows that field to a named **teaser column** about 200px wide and
 puts the project beside it, and the rail's titles slide away. Nothing is laid
 over anything, there is no bottom strip (`ProjectStrip` is deleted), and the
 only two controls are a row at the top left of the project and the scroll
-hint opposite it at the top right. The project **slides in from the right**
+hint at the bottom right. The project **slides in from the right**
 as the field narrows, its left edge riding the field's right edge, so the
 two read as one move; parked, it sits one whole region off the side of the
 site. The site is light throughout — there is no dark surface left anywhere
@@ -116,8 +116,7 @@ shared one before adding a `duration-*`.
   that the field needed, and `public/logo-bg.svg` before them. The history
   has them, and so does `pre-single-portfolio`.
   The open project's nav — back, then prev/next — is one row at the **top
-  left** of the project's region, on the same band as `ScrollHint` at the top
-  right; `closeProject` is what "All Projects" calls. The project sheet's
+  left** of the project's region, with `ScrollHint` at the bottom right; `closeProject` is what "All Projects" calls. The project sheet's
   copy is inset on both sides, because a sheet indented on one side only
   reads as a mistake.
   **`OPEN_MS` / `OPEN_EASE`** are the open/close move: a *timed* cubic
@@ -248,7 +247,7 @@ shared one before adding a `duration-*`.
   `stuck` is the only difference between the bar's two states, and it
   changes three things: a white backing and a hairline under it (over the
   landing it stands on the white plate and needs neither), what the **pill**
-  says and does, and — because the row is `justify-between` — where
+  says and does, and — because the row's gaps share its slack — where
   everything else sits.
   **The pill is the site's one journey.** On the landing it reads Portfolio
   and is the only way down; at the work the same pill becomes
@@ -280,9 +279,12 @@ shared one before adding a `duration-*`.
   `aspect-square` against a stretched height came after it and is worse:
   see the gotchas.
   **Over an open project the pill and its reset fade out entirely**
-  (`pillGone`). Their space is kept, since the bar's height is what the
-  page is measured from; on a phone the lockup and hamburger drop by half
-  the vacated line (`rowDrop`) to sit centred in the bar.
+  (`pillGone`). On a desktop their slot closes with them — a grid track
+  eased from `1fr` to `0fr`, and the spacer after it to nothing — so Work
+  Reel / Resume / Contact spread evenly over the room it leaves. On a phone
+  their line is kept, since the bar's height is what the page is measured
+  from, and the lockup and hamburger drop by half the vacated line
+  (`rowDrop`) to sit centred in the bar.
   **Everything in the bar fires the hover warp** (`onLinkHover`): the
   lockup, the pill, the reset X and the three links.
   **All four controls lean toward the cursor** (`useMagnetic`, one per
@@ -293,8 +295,9 @@ shared one before adding a `duration-*`.
   displacement before measuring so the pull is to the element's resting
   place rather than to wherever it has crept, and is off for coarse pointers
   and under reduced motion.
-  **The row is five children, not three groups.** `justify-between` then puts
-  an equal gap between every one of them rather than bunching Work Reel /
+  **The row is five children, not three groups**, with a growing spacer
+  (`spacer()`, basis 24px) between each, which puts an equal gap between
+  every one of them rather than bunching Work Reel /
   Resume / Contact into a block at the right; `quiet` is a fragment, so its
   three buttons land in the row directly. The lockup is the first child and
   so flush against the left gutter, which is the one thing in the bar that
@@ -681,10 +684,11 @@ shared one before adding a `duration-*`.
   teaser column (`teaserColumn` in `PortfolioApp`, about 200px) down its
   left. Under the title, `ProjectHead` (in `ProjectModal`) shows the
   project's thumbnail with rounded corners and a row of labelled facts under
-  it — Roles (always "Creative Direction", then the project's tags as
-  comma-separated words, not pills), then Client, Industry and Awards, three
-  plain text fields in the studio's `project` schema; an empty one is left
-  out, and from `md` up the row divides into as many columns as are left. Below that, `ProjectGallery` (the image/video slider),
+  it — Client, then Roles (always "Creative Direction", then the project's
+  tags as comma-separated words, not pills), then Industry and Awards;
+  Client, Industry and Awards are plain text fields in the studio's
+  `project` schema. An empty one is left out, and from `md` up the row
+  divides into as many columns as are left, the last set flush right. Below that, `ProjectGallery` (the image/video slider),
   `ProjectPortableText`, `ProjectColumns` (the `columnsContent` groups from
   Sanity, each with an optional title (`intro`, an h2 centred over the
   group with a 2px rule as wide as its words), and each column switched
@@ -706,11 +710,10 @@ shared one before adding a `duration-*`.
   (`src/sanity/schemaTypes/columnsContentField.js` in the box-creative
   repo, which also renders it on box-creative's own site from the same
   dataset — change the two together or a 1-column group shows there as a
-  two-column grid with an empty cell) and `ScrollHint` — "SCROLL" turned a quarter turn, hanging under
-  the nav row at the right edge on that row's own inset and width
-  (`right-5 w-11`), so the two share a top line. It is given a box of its own
-  (`HINT_HEIGHT`) to rotate inside, or half its length would spread back up
-  into the buttons, and it stands down below `MIN_HEIGHT` (520px), where the
+  two-column grid with an empty cell) and `ScrollHint` — "SCROLL" turned a quarter turn, standing at the
+  bottom right of the project's region (`HINT_BOTTOM`), at the nav row's
+  width (`right-5 w-11`). It is given a box of its own (`HINT_HEIGHT`) to
+  rotate inside, or half its length would spread past its end, and it stands down below `MIN_HEIGHT` (520px), where the
   window has no room for the column and the hint both.
   **There is no prev/next strip along the bottom any more.** The teaser
   column is what replaced it, and the chevrons beside the list are how you

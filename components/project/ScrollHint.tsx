@@ -20,16 +20,15 @@ interface ScrollHintProps {
 // enough that a trackpad twitch doesn't dismiss it, near enough that one
 // wheel notch does.
 const DISMISS_PX = 40;
-// Where the hint starts. The nav is a row across the top left of the region
-// now rather than a column down this edge, so the hint begins level with it:
-// the same 12px inset, and the same 44px width (`right-5 w-11`) as the
-// buttons, so the row and the hint share a top line.
-const HINT_TOP = 12;
+// How far above the region's bottom edge the hint stands. It hangs at the
+// foot of the window, at the end of the direction it points, rather than at
+// the top beside the nav row; the 44px width (`right-5 w-11`) still matches
+// the buttons.
+const HINT_BOTTOM = 12;
 // How tall a box it is rotated inside. The row is about 160px long, and
 // rotation happens about its centre — so without a box of its own the hint
-// would spread half its length *upwards*, back into the buttons it is meant
-// to hang under. Given this height and centred in it, it starts at HINT_TOP
-// and runs down.
+// would spread half its length past its own end. Given this height and
+// centred in it, it ends HINT_BOTTOM above the bottom edge.
 const HINT_HEIGHT = 176;
 // Below this the window has no room for the column and the hint both, so the
 // hint stands down rather than running off the bottom. Measured, never 100vh.
@@ -37,8 +36,7 @@ const MIN_HEIGHT = 520;
 
 /**
  * "SCROLL" and a long arrow, turned a quarter turn so it reads down the page,
- * at the top right of the project's own region — opposite the row of back and
- * prev/next buttons at its top left, so the two corners answer each other.
+ * at the bottom right of the project's own region.
  * Desktop only, and only until the reader has taken the hint.
  */
 export default function ScrollHint({
@@ -77,7 +75,7 @@ export default function ScrollHint({
       aria-hidden
       className="pointer-events-none absolute right-5 z-10 hidden w-11 items-center justify-center text-black/70 md:flex"
       style={{
-        top: HINT_TOP,
+        bottom: HINT_BOTTOM,
         height: HINT_HEIGHT,
         opacity: show ? 1 : 0,
         transition: "opacity 0.9s ease",
