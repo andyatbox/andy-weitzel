@@ -275,10 +275,10 @@ export default function SiteNav({
   // third of it on a large display.
   const wordSize = isPhone
     ? "clamp(22px, 6.6vw, 34px)"
-    : "clamp(26px, 2.7vw, 46px)";
+    : "clamp(23px, 2.4vw, 40px)";
   const linkSize = isPhone
     ? "clamp(15px, 4.1vw, 19px)"
-    : "clamp(17px, 1.5vw, 25px)";
+    : "clamp(15px, 1.25vw, 21px)";
 
   // The bar's own height decides where the page stops travelling, so it is
   // measured rather than stated: the wordmark is set in the display face and
