@@ -202,20 +202,20 @@ const FACT_COLS: Record<number, string> = {
 
 /**
  * The head of the open project, under its title: the teaser's own thumbnail,
- * rounded, and under it a row of labelled facts — Client, then Roles (Creative
- * Direction followed by the project's tags, as words, comma separated, not
- * pills), then Industry and Awards. A fact with nothing in it is left out
+ * rounded, and under it a row of labelled facts — Client, Industry, then Roles
+ * (Creative Direction followed by the project's tags, as words, comma
+ * separated, not pills), then Awards. A fact with nothing in it is left out
  * rather than shown empty, and from md up the last one is set flush right so
  * the row ends on the sheet's right edge.
  */
 function ProjectHead({ content }: { content: ProjectContent }) {
   const facts = [
     { label: "Client", value: content.client?.trim() ?? "" },
+    { label: "Industry", value: content.industry?.trim() ?? "" },
     {
       label: "Roles",
       value: ["Creative Direction", ...(content.tags ?? []).map(tagLabel)].join(", "),
     },
-    { label: "Industry", value: content.industry?.trim() ?? "" },
     { label: "Awards", value: content.awards?.trim() ?? "" },
   ].filter((f) => f.value);
 

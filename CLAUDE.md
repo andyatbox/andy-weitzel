@@ -684,8 +684,8 @@ shared one before adding a `duration-*`.
   teaser column (`teaserColumn` in `PortfolioApp`, about 200px) down its
   left. Under the title, `ProjectHead` (in `ProjectModal`) shows the
   project's thumbnail with rounded corners and a row of labelled facts under
-  it — Client, then Roles (always "Creative Direction", then the project's
-  tags as comma-separated words, not pills), then Industry and Awards;
+  it — Client, Industry, then Roles (always "Creative Direction", then the
+  project's tags as comma-separated words, not pills), then Awards;
   Client, Industry and Awards are plain text fields in the studio's
   `project` schema. An empty one is left out, and from `md` up the row
   divides into as many columns as are left, the last set flush right. Below that, `ProjectGallery` (the image/video slider),
