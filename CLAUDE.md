@@ -679,7 +679,11 @@ shared one before adding a `duration-*`.
 - **`components/project/`** — the project itself, which is not an overlay:
   `ProjectModal` is the right-hand side of the work's own region, with the
   teaser column (`teaserColumn` in `PortfolioApp`, about 200px) down its
-  left. Inside it, `ProjectGallery` (the image/video slider),
+  left. Under the title, `ProjectHead` (in `ProjectModal`) shows the
+  project's thumbnail with rounded corners and a row of labelled facts under
+  it — Tags (as comma-separated words, not pills), then Client, Industry and
+  Roles, three plain text fields in the studio's `project` schema; an empty
+  one is left out. Below that, `ProjectGallery` (the image/video slider),
   `ProjectPortableText`, `ProjectColumns` (the `columnsContent` groups from
   Sanity, each with an optional title (`intro`, an h2 centred over the
   group with a 2px rule as wide as its words), and each column switched

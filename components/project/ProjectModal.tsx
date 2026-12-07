@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useProject } from "@/lib/portfolios";
+import { useProject, type ProjectContent } from "@/lib/portfolios";
+import { urlFor } from "@/lib/sanity";
+import { tagLabel } from "@/lib/tags";
 import { useReveal } from "@/lib/useReveal";
 import { useSmoothScroll } from "@/lib/useSmoothScroll";
 import ProjectPortableText from "./ProjectPortableText";
@@ -136,6 +138,8 @@ export default function ProjectModal({
             </div>
           ) : (
             <div className="pt-6">
+              <ProjectHead content={content} />
+
               {/* No width cap: the slider runs as wide as the gutter allows. */}
               {content.gallery?.length ? (
                 <div data-reveal className={`mx-auto mb-14 ${GUTTER}`}>
@@ -182,6 +186,58 @@ export default function ProjectModal({
         height={height}
         active={opened && !galleryExpanded}
       />
+    </div>
+  );
+}
+
+/**
+ * The head of the open project, under its title: the teaser's own thumbnail,
+ * rounded, and under it a row of labelled facts — the tags (as words, comma
+ * separated, not pills) then Client, Industry and Roles from the CMS. A fact
+ * with nothing in it is left out rather than shown empty.
+ */
+function ProjectHead({ content }: { content: ProjectContent }) {
+  const facts = [
+    {
+      label: "Tags",
+      value: content.tags?.length ? content.tags.map(tagLabel).join(", ") : "",
+    },
+    { label: "Client", value: content.client?.trim() ?? "" },
+    { label: "Industry", value: content.industry?.trim() ?? "" },
+    { label: "Roles", value: content.roles?.trim() ?? "" },
+  ].filter((f) => f.value);
+
+  if (!content.thumbnail?.asset && !facts.length) return null;
+
+  return (
+    <div className={`mx-auto mb-14 max-w-8xl ${GUTTER}`}>
+      {content.thumbnail?.asset && (
+        <div data-reveal>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={urlFor(content.thumbnail).width(2000).fit("max").auto("format").url()}
+            alt={content.thumbnail.alt || ""}
+            className="block h-auto w-full rounded-2xl"
+          />
+        </div>
+      )}
+      {facts.length > 0 && (
+        <dl
+          data-reveal
+          className="mt-8 grid grid-cols-2 gap-x-8 gap-y-6 text-left md:grid-cols-4"
+        >
+          {facts.map((f) => (
+            <div key={f.label}>
+              <dt className="mb-1.5 text-[11px] uppercase tracking-[0.12em] text-black/55 md:text-xs">
+                {f.label}
+              </dt>
+              <dd className="text-sm leading-snug text-black md:text-base">
+                {f.value}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
     </div>
   );
 }

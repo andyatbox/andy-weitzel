@@ -302,13 +302,22 @@ export interface ProjectContent {
   _id: string;
   title: string;
   category: string;
+  /** The teaser's own still, shown at the head of the open project. */
+  thumbnail?: SanityImage;
+  /** Tag slugs; the words for them are in lib/tags. */
+  tags?: string[];
+  /** Short facts shown beside the tags under the thumbnail. */
+  client?: string;
+  industry?: string;
+  roles?: string;
   gallery?: GallerySlide[];
   body?: PortableTextBlock[];
   columnsContent?: ColumnsGroup[];
 }
 
 const PROJECT_QUERY = `*[_type == "project" && slug.current == $slug][0]{
-  _id, title, category,
+  _id, title, category, tags, client, industry, roles,
+  thumbnail{ ..., asset-> },
   gallery[]{
     ...,
     _type == "image" => { ..., asset-> },
