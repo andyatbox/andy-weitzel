@@ -74,6 +74,10 @@ export const landingEdge = (width: number) => (width < 640 ? 26 : 34);
 // short window, where they would not.
 const MARK_BAND_FILL = 0.92;
 
+// The mark's overall size, applied after the fits above, so it shrinks the
+// same share whichever of them binds.
+const MARK_SCALE = 0.88;
+
 /**
  * The landing: the AW monogram with the sizzle reel playing inside it and the
  * visitor's own weather above.
@@ -248,6 +252,7 @@ export default function AgentIntro({
   // copy has a height only the browser knows; a centred mark between two
   // edge-pinned rows has one this arithmetic knows, so the loop is gone.
   const markW = Math.round(
+    MARK_SCALE *
     Math.min(
       width * (isPhone ? MARK_W_PHONE : MARK_W),
       height * (isPhone ? MARK_H_PHONE : MARK_H) * LOGO_ASPECT,
