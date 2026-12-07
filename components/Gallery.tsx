@@ -253,6 +253,23 @@ const COLUMN_LABEL_BAND =
 // And the air after the title, before the next teaser — in world px, since
 // this one is a gap between pictures rather than a box of type.
 const COLUMN_AIR = 18;
+
+/**
+ * Which slot of the open project's column a tap landed on. `relY` is the tap
+ * in screen px from the canvas's vertical centre; `current` and `spacing` are
+ * the engine's, in world px.
+ *
+ * Two corrections, and leaving either out picked a neighbour: the camera
+ * draws at CAMERA_ZOOM, so a screen px is 1/CAMERA_ZOOM world px — read 1:1,
+ * a teaser two steps away measured 1.6 and a tap on its upper half rounded
+ * to one away. And each slot is the teaser *and its title under it*, so the
+ * row's middle sits half the gap below the picture's; rounding on the
+ * picture's centre handed a tap on a title to the teaser beneath.
+ */
+export function columnSlotAt(relY: number, current: number, spacing: number) {
+  const gap = COLUMN_LABEL_BAND / CAMERA_ZOOM + COLUMN_AIR;
+  return Math.round((current + relY / CAMERA_ZOOM - gap / 2) / spacing);
+}
 // What the column's teasers do under the cursor, and how the one whose
 // project is open is told apart from the rest.
 //

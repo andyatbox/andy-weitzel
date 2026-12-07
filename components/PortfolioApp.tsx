@@ -26,7 +26,7 @@ import { matchesTags, tagsPresent } from "@/lib/tags";
 import { useViewport } from "@/lib/useViewport";
 import Menu from "./Menu";
 import { railWidth } from "@/lib/rail";
-import Gallery, { type GridLabelLayout } from "./Gallery";
+import Gallery, { columnSlotAt, type GridLabelLayout } from "./Gallery";
 import GridLabels from "./GridLabels";
 import ProjectModal, { type ActiveProject } from "./project/ProjectModal";
 import InfoModal, { type InfoKind } from "./InfoModal";
@@ -797,16 +797,16 @@ export default function PortfolioApp({
         if (openedRef.current) {
           // The open project's column shows a dozen teasers at once, so a
           // tap means the one under the finger rather than the one in the
-          // middle. The strip is evenly pitched and the engine's position
-          // is in the same px, so this is arithmetic rather than a hit
-          // test — unlike the grid below, where the cells are bent and
+          // middle. The strip is evenly pitched, so this is arithmetic
+          // (see columnSlotAt for the two conversions it needs) rather than
+          // a hit test — unlike the grid below, where the cells are bent and
           // swirled and the question is which cell.
           const box = galleryRef.current?.getBoundingClientRect();
           const sp = engine.spacing;
           const list = itemsRef.current;
           if (box && sp > 0 && list.length) {
             const rel = lastY - (box.top + box.height / 2);
-            const raw = Math.round((engine.current + rel) / sp);
+            const raw = columnSlotAt(rel, engine.current, sp);
             const n = list.length;
             goToProject(
               engine.bounded
