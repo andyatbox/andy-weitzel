@@ -36,9 +36,12 @@ const STRIPES = [
 export default function LogoMark({
   className,
   style,
+  still = false,
 }: {
   className?: string;
   style?: React.CSSProperties;
+  /** The monogram at rest, without the stripes sliding. */
+  still?: boolean;
 }) {
   // A clip id per instance: the landing and the menu can both be on screen,
   // and a shared id would tie one logo's clipping to the other's markup (and
@@ -61,7 +64,7 @@ export default function LogoMark({
         </clipPath>
       </defs>
       <g clipPath={`url(#${clipId})`}>
-        <g className="logo-slide">
+        <g className={still ? undefined : "logo-slide"}>
           {STRIPES.map((points) => (
             <polygon key={points} points={points} />
           ))}
