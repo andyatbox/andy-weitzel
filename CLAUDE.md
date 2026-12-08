@@ -4,12 +4,31 @@ Full-screen, WebGL-driven portfolio site. Next.js 15 (App Router) + React 19 +
 Tailwind 4 + React Three Fiber 9 / Three.js, content from a public Sanity
 dataset. `npm run dev` (defaults to port 3000).
 
-Site is **open to search engines** (`robots` in `app/layout.tsx` and
-`public/robots.txt`), as of the launch on 2026-12-02. The two have to agree:
-a meta tag that says index while robots.txt disallows the crawl means the
-page is never fetched to read the tag. Every page inherits the layout's
-`robots`, so a route added later is indexable without anyone saying so —
-which is the way round it should be now, and was the opposite before.
+Site is **kept out of search results but never out of reach**: `noindex,
+follow` in `app/layout.tsx`, while `public/robots.txt` allows the whole
+crawl. It was opened to search engines at the launch on 2026-12-02 and
+closed again on 2026-12-08, once a corporate web filter (Fortinet's, on a
+FortiGate block page) refused it on an office laptop. Andy doesn't want to
+be found by searching, but the site does have to open for the people a link
+is sent to. Those two are only compatible this way round: a crawler reads a
+noindex only if it may fetch the page, and the filters that categorise a
+site for office networks crawl it the same way. A Disallow would make the
+site unknown, and unknown is what filters block. Every page inherits the
+layout's `robots`, so a route added later is noindex without anyone saying
+so.
+
+The rest of that day's work was for the same filters:
+- unknown addresses are real 404s now (see `lib/routes.ts`), where every
+  probe a scanner made (`/wp-login.php`, `/.env`) used to get the gallery
+  back with a 200;
+- `/sitemap.xml` is a real sitemap (`app/sitemap.ts`), where it used to be
+  the page's HTML;
+- `next.config.ts` sends `nosniff`, a referrer policy and `SAMEORIGIN`
+  framing on every response.
+
+Categorising the domain is done at the vendors, not here; a block page
+saying the site "belongs to a category that is blocked" is fixed by a
+re-review request at that vendor (fortiguard.com/webfilter for Fortinet).
 
 **One portfolio.** There were two, Experiential and Branding, with a switcher
 between them; they were merged into a single list, now at `/work`, on
@@ -949,10 +968,16 @@ shared one before adding a `duration-*`.
   address still carries is which project is open — which is the one thing
   anybody links to. `Route` lost its `portfolio` flag with it, because there
   was nothing left for it to mean.
-  Two costs, accepted on purpose and worth knowing before changing this
-  back: a single unknown segment can no longer be told from a project slug
-  without the dataset, so `/nonsense` opens the gallery instead of 404ing
-  (`/nonsense/more` still 404s); and since the landing and the work share one
+  A single segment can only be told from a mistyped address by asking the
+  dataset, which the route segment does (`lib/projectSlugs.ts`, cached for
+  five minutes), so `/nonsense` is a real 404. It used to open the gallery
+  with a 200, and every probe a scanner sends got a page back, which is
+  what web filters distrust (see the preamble). If Sanity can't be reached
+  the address is let through rather than 404ing every project. The slug
+  list uses the portfolio's own filter, so an address is real exactly when
+  the gallery can open it.
+  One cost, accepted on purpose and worth knowing before changing this
+  back: since the landing and the work share one
   history entry, Back from the work leaves the site rather than returning to
   the landing — the navbar's logo is the way up, as it is for every other way
   of being at the work. `applyRoute` is written to match: a pop to `/` closes
@@ -1067,9 +1092,10 @@ swapped:**
   the only place it is set — route metadata sets only a title and a
   canonical — so whatever the layout says is what every URL on the site
   says, including routes added later. It said `noindex, nofollow, nocache`
-  until the launch and now says `index, follow`. Change it there and in
-  `public/robots.txt` together, and verify it in the served HTML rather
-  than assuming.
+  until the launch, `index, follow` from 2026-12-02, and `noindex, follow`
+  from 2026-12-08. Change it there and in `public/robots.txt` together, and
+  verify it in the served HTML rather than assuming. Never answer noindex
+  with a Disallow: see the preamble for why the crawl has to stay open.
 - **Never use `100vh`** for sizing — always `window.innerHeight` via
   `lib/useViewport.ts`. Mobile browser chrome makes `100vh` wrong.
 - **Hooks run unconditionally, before any early return.** This component tree

@@ -15,10 +15,10 @@ import { PORTFOLIO_LABEL } from "./portfolioMeta";
  * anybody links to. `Route` has no `portfolio` flag any more for the same
  * reason — there was nothing left for it to mean.
  *
- * The cost, accepted on purpose: a single unknown segment can no longer be
- * told from a project slug without the dataset, so `/nonsense` opens the
- * gallery rather than 404ing (`/nonsense/more` still 404s). And since the
- * landing and the work share an entry, Back from the work leaves the site
+ * A single segment can't be told from a project slug without the dataset,
+ * so the route segment asks it (lib/projectSlugs) and 404s `/nonsense`.
+ * The cost, accepted on purpose: since the landing and the work share an
+ * entry, Back from the work leaves the site
  * rather than returning to the landing — the navbar's logo is the way up,
  * as it is for every other way of being at the work.
  *
@@ -80,9 +80,9 @@ export function routeHref(route: Route): string {
 /**
  * Path segments to a route, or null if they name nothing here — which is what
  * the route segment turns into a 404. A project slug can't be checked without
- * the dataset, so any single segment parses here as one and the app falls
- * back to the gallery if nothing carries it. Two or more segments name
- * nothing: projects sit at the root now.
+ * the dataset, so any single segment parses here as one, and the route
+ * segment then checks it against the portfolio's slugs (lib/projectSlugs).
+ * Two or more segments name nothing: projects sit at the root now.
  *
  * Call `legacyRedirect` first. An old address is one segment too, and would
  * otherwise be read as a slug nothing carries.

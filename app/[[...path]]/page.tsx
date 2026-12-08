@@ -6,6 +6,7 @@ import {
   routeHref,
   routeTitle,
 } from "@/lib/routes";
+import { portfolioSlugs } from "@/lib/projectSlugs";
 import AppMount from "./AppMount";
 
 /**
@@ -40,7 +41,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   // every request for the sake of a string the app corrects on load anyway.
   const title = routeTitle(route);
   // `robots` is deliberately not set: it comes from the root layout, so every
-  // page here is noindex without each one having to remember.
+  // page here says what the layout says without each one having to remember.
   return {
     title,
     alternates: { canonical: url },
@@ -60,6 +61,15 @@ export default async function Page({ params }: PageProps) {
   // Not one of ours: a 404, rather than a quiet redirect home. A mistyped
   // address should say that it is mistyped.
   if (!route) notFound();
+  // A single segment is a project only if the portfolio has one by that
+  // name. Unknown ones used to open the gallery with a 200, so every probe a
+  // scanner makes (/wp-login.php, /.env, /admin) got a page back, which is
+  // the kind of thing that makes corporate web filters wary of a site. If
+  // the dataset can't be reached, the address is let through.
+  if (route.slug) {
+    const slugs = await portfolioSlugs();
+    if (slugs && !slugs.includes(route.slug)) notFound();
+  }
   // A project in the address means the app opens straight into it, one
   // viewport down, with no journey to watch. `/` is the landing.
   return <AppMount inPortfolio={!!route.slug} slug={route.slug} />;

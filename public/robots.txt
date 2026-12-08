@@ -3,8 +3,11 @@
 # plainest statement of that, and the next person to need a Disallow finds
 # the file already here.
 #
-# `robots` in app/layout.tsx has to agree with this. A meta tag that says
-# index while this disallows the crawl means the page is never fetched to
-# read the tag.
+# The site is noindex (`robots` in app/layout.tsx), and that is exactly why
+# the crawl stays allowed: a crawler only reads the noindex if it may fetch
+# the page, and the web filters that categorise a site for office networks
+# need to read it too. A Disallow here would make it unknown, not hidden.
 User-agent: *
 Allow: /
+
+Sitemap: https://www.andyweitzel.com/sitemap.xml
