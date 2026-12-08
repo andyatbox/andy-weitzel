@@ -202,22 +202,29 @@ const FACT_COLS: Record<number, string> = {
 
 /**
  * The head of the open project, under its title: the teaser's own thumbnail,
- * rounded, and under it a row of labelled facts — Client, Industry, then Roles
- * (Creative Direction followed by the project's tags, as words, comma
- * separated, not pills), then Awards. A fact with nothing in it is left out
- * rather than shown empty, and from md up the last one is set flush right so
- * the row ends on the sheet's right edge.
+ * rounded, and under it a row of labelled facts. Roles is Creative Direction
+ * followed by the project's tags, as words, comma separated, not pills.
+ *
+ * The order depends on whether there are awards. With them it is Client,
+ * Industry, Roles, Awards, and Awards closes the row. Without them it is
+ * Client, Roles, Industry, so Industry closes it instead. Either way the
+ * long Roles list sits between short facts rather than at the edge.
+ *
+ * A fact with nothing in it is left out rather than shown empty, and from md
+ * up the last one is set flush right so the row ends on the sheet's right
+ * edge.
  */
 function ProjectHead({ content }: { content: ProjectContent }) {
-  const facts = [
-    { label: "Client", value: content.client?.trim() ?? "" },
-    { label: "Industry", value: content.industry?.trim() ?? "" },
-    {
-      label: "Roles",
-      value: ["Creative Direction", ...(content.tags ?? []).map(tagLabel)].join(", "),
-    },
-    { label: "Awards", value: content.awards?.trim() ?? "" },
-  ].filter((f) => f.value);
+  const client = { label: "Client", value: content.client?.trim() ?? "" };
+  const industry = { label: "Industry", value: content.industry?.trim() ?? "" };
+  const roles = {
+    label: "Roles",
+    value: ["Creative Direction", ...(content.tags ?? []).map(tagLabel)].join(", "),
+  };
+  const awards = { label: "Awards", value: content.awards?.trim() ?? "" };
+  const facts = (
+    awards.value ? [client, industry, roles, awards] : [client, roles, industry]
+  ).filter((f) => f.value);
 
   if (!content.thumbnail?.asset && !facts.length) return null;
 
