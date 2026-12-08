@@ -126,7 +126,7 @@ shared one before adding a `duration-*`.
   to look at. Three things move at once there (the list leaves, the gallery
   narrows to its column, the project is uncovered behind them) and a visitor
   has to be able to see that they are one move and not three.
-- **`components/AgentIntro.tsx`** — the landing: **the AW monogram with the
+- **`components/AgentIntro.tsx`** — the landing: **the AW logo film with the
   sizzle reel playing inside it**, on a white page, with a row of location
   and weather data graphics (`WeatherPanel.tsx`; data from
   `app/api/greeting`, Open-Meteo + Vercel's geo headers) above it. The row
@@ -135,23 +135,53 @@ shared one before adding a `duration-*`.
   It is a *section*, not a gate: the work is one viewport below rather than
   behind it, and there is nothing here to dismiss.
   Nothing is masked, clipped or composited. A white plate covers the section
-  with `mix-blend-mode: screen` over the reel's box: under screen white
-  stays white whatever is beneath it and black resolves to exactly what is
-  beneath it, so the plate reads as the page and the mark's black
-  letterforms read as windows cut through it. It is the same
-  `LogoMark` the bar uses, but held `still` — the film is the movement, and
-  the stripes sliding over it was a second one: it carries film because of
-  what it is painted over. The page behind the plate is **black**, which
-  is what the holes show before the stream arrives and if it never does — a
-  white page there would leave the mark invisible rather than filmless.
+  with `mix-blend-mode: screen` over the reel's box, and inside it plays the
+  **logo film**, drawn live on a `<canvas>` by `motion/aw-logo`'s own WebGL2
+  player (`web/player.mjs`) from the same `scene.mjs` its MP4 is rendered
+  from — there is no video file on the site, it is sharp at any size, and a
+  timing changed in `scene.mjs` is on the landing at the next reload:
+  the mark building itself in black on white, scaling up, pouring into a
+  parallelogram, a 16:9 rectangle and a pill, then running all of it
+  backwards to an empty frame, looped. Under screen, white stays white
+  whatever is beneath it and black resolves to exactly what is beneath it,
+  so the plate and the film's white read as one page and its black shapes
+  read as windows cut through it. The page behind the plate is **black**,
+  which is what the holes show before the stream arrives and if it never
+  does — a white page there would leave the mark invisible rather than
+  filmless.
+  **The film runs the reel, and the reel shows only while the mark is
+  large.** A tint over the reel's box is opaque black while the mark is
+  small, so the build and the unbuild are plain black ink. As the mark
+  starts to scale up (`reelOn`) the reel starts and the tint lets down to
+  `TINT_LIT` (35%) over the scale's own duration (`fade`); as the mark,
+  running backwards, starts to scale back down (`reelOff`) the tint closes
+  to black over the same and only then does the reel pause. Whenever the
+  reel cannot be seen it is paused. Both cues are read off the film's own
+  playhead every frame and are imported straight from the scene (`CUES`,
+  worked out from its `TL`), so a hold changed there moves the film and the
+  cues together and nothing on the site restates a time. (It was an MP4 in
+  `public/landing` with the cues copied into `lib/logoFilm.json` by the
+  render; both are gone, and `render.mjs` no longer writes into the site.)
+  The player's `dispose()` frees its own GPU objects but **leaves the
+  context alive**: a canvas hands back the same context to whoever asks
+  again, and React mounts effects twice in development, so a forced context
+  loss there handed the second mount a dead one and the mark never drew. The
+  playhead advances by frame time, capped (`FILM_MAX_STEP`) so a background
+  tab resumes rather than leaping. The film starts
+  `FILM_DELAY_MS` after the arrival; the reel starts **paused**
+  (`IntroCube`'s `playing`, which still plays it once to get a first frame
+  out of iOS and stops it the moment it plays). Measuring the cues in a
+  hidden Browser pane is pointless: rAF runs about once every two seconds
+  there and every transition drags behind it.
   The gate was copy over a full-bleed film until 2026-12-01: a column
   stacked down one left edge, a `bg-black/45` scrim between it and the reel
   so the type could be read, and a measured shrink-to-fit (`capFit`)
   climbing to a size that fit the window. All three went with the film —
   there is no type over the reel to protect, and a mark centred between two
-  edge-pinned rows has a size this arithmetic knows (`MARK_W` / `MARK_H`,
-  the smaller of a width share and a height share) rather than one only the
-  browser does. Before that it *typed* at the visitor, and asked "Where to
+  edge-pinned rows has a size this arithmetic knows rather than one only the
+  browser does. The film fills the **whole height between the rows** at its
+  own 16:9, centred across the window (or the width, on a window too narrow
+  for that, centred in the band). Before that it *typed* at the visitor, and asked "Where to
   begin?" of a gate with one way in.
   It also had a **black stroke contouring the window** with a "SCROLL FOR
   PORTFOLIO" tab breaking its bottom rule. Both went when the scroll did:
@@ -161,12 +191,8 @@ shared one before adding a `duration-*`.
   — is what is left of them: how far the two rows are held inside the
   window. It used to be two numbers (the stroke's inset, and the air between
   the stroke and the rows) that were only ever used added together.
-  **Three rows, two bands.** The mark is centred in the window; what it
-  leaves above is exactly what it leaves below (`band`), and each row is
-  centred in its own. The bands are *given* that height rather than sharing
-  what is left over, because a row centred inside a padded column is
-  centred on the padding, while the band is defined against the mark, which
-  knows nothing about padding. The weather's own height is **measured**
+  **Three rows.** The weather at the top, the navbar at the bottom, and the
+  film in exactly what they leave between them (`band`). The weather's own height is **measured**
   (`weatherH`), not stated as the navbar's: on a phone the panel stacks to
   three rows, and stating it clipped the weather off the top of every phone.
   The weather and the bar run the full width in the same gutters
@@ -181,17 +207,13 @@ shared one before adding a `duration-*`.
   `lib/hlsVideo.ts`) flat and cropped exactly as CSS `cover` would: a quad
   covering the clip volume with the crop done in texture coordinates, so
   there is no camera to pull back and no letterbox at any shape. It is
-  given a **`box` the size of the mark plus `VIDEO_BLEED` (15px) all
-  round**, not the window: the reel is only ever seen through the
-  letterforms, so a full-bleed picture was cropped for a shape nobody saw
-  it in and then mostly thrown away — sized to the mark, `cover` crops for
-  the mark, and what survives is chosen rather than left over. A little
-  larger than the mark so the crop has a margin to be wrong by: a video
-  that lands a pixel off still has picture under every hole. The mark **arrives
-  black** and the reel fades up inside it `REEL_HOLD_MS` (2s) later, over
-  `REEL_FADE_MS`, so the first thing read is the logo — a black layer over
-  the reel's box, under the plate, so the blend is untouched. Its darkening
-  tint is **one** DOM layer at 20% over that box; the shader's own
+  given a **`box` the size of the film plus `VIDEO_BLEED` (15px) all
+  round**, not the window: the reel is only ever seen through the film's
+  shapes, so a full-bleed picture was cropped for a shape nobody saw it in
+  and then mostly thrown away. A little larger than the film so the crop has
+  a margin to be wrong by: a video that lands a pixel off still has picture
+  under every hole. Its tint is **one** DOM layer over that box, under the
+  plate so the blend is untouched; the shader's own
   `REEL_DIM` is gone, because the two used to compound into a number nobody
   could name. What the pointer does there is the **gallery teasers' own
   effect** — the swirl and chromatic split from `lib/pointerFx.ts`, so the
@@ -383,10 +405,9 @@ shared one before adding a `duration-*`.
 - **`components/LogoMark.tsx`** — the AW monogram: stripes sliding through a
   parallelogram clip (`.logo-slide` in globals.css). The slide is exactly five
   stripes (312.9721 units), so the last frame equals the first and the loop is
-  seamless — keep that if the art changes. There are two on the site: the big one
-  knocked out of the landing's plate, which is `still` (the reel behind it is
-  the motion there), and the small one in the navbar's lockup, which slides —
-  and which is also the way back to the landing.
+  seamless — keep that if the art changes. It is the navbar's lockup, which
+  is also the way back to the landing; the landing's big mark is the logo
+  film now, not this.
 - **`components/FilterPanel.tsx`** — what takes the rail's place while the
   gallery is in grid form: the tags as pills, with a back arrow at the left of
   the header and Reset at the right. An arrow rather than a close X or an
@@ -1007,7 +1028,7 @@ swapped:**
   teaser to flat white (measured: centre pixel 255,255,255);
 - the corner-mask canvas fill — white as an alpha operand, not as a colour;
 - `Menu`'s list-layer mask gradient — again alpha, not colour;
-- the **black page behind the landing's plate** — what the mark's holes show
+- the **black page behind the landing's plate**, and its opaque tint — what the mark's holes show
   before the reel arrives and if it never does (see the gotchas). A white
   page there leaves the mark invisible rather than filmless.
 

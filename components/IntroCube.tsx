@@ -29,11 +29,16 @@ const MAX_VIDEO_HEIGHT_TOUCH = 720;
 const MAX_TEXTURE_FPS = 30;
 
 /**
- * Streams the reel into a VideoTexture for as long as the intro is up.
+ * Streams the reel into a VideoTexture for as long as the intro is up, and
+ * plays it only while `playing` asks: the landing holds it still until the
+ * logo film has opened the mark up (see AgentIntro).
  */
-function useReelTexture(enabled: boolean) {
+function useReelTexture(enabled: boolean, playing: boolean) {
   const [texture, setTexture] = useState<THREE.VideoTexture | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  // Read by the listeners below, which outlive any one render.
+  const wantRef = useRef(playing);
+  wantRef.current = playing;
   const texRef = useRef<THREE.VideoTexture | null>(null);
   const hlsRef = useRef<{ destroy: () => void } | null>(null);
 
@@ -45,7 +50,7 @@ function useReelTexture(enabled: boolean) {
       // rAF stops when the tab is hidden, so the per-frame gate stops running.
       // Pause explicitly rather than decode in the background.
       if (document.hidden) videoRef.current?.pause();
-      else void videoRef.current?.play().catch(() => {});
+      else if (wantRef.current) void videoRef.current?.play().catch(() => {});
     };
 
     void (async () => {
@@ -85,6 +90,14 @@ function useReelTexture(enabled: boolean) {
       for (const ev of ["loadeddata", "canplay", "playing"] as const) {
         video.addEventListener(ev, onReady);
       }
+      // Started even when it is meant to be still, because `preload` is not
+      // a promise of a frame (iOS loads nothing until asked to play) — and
+      // stopped again the moment it plays. Any other start it was not asked
+      // for, such as the retry on a first gesture, is caught by the same
+      // listener.
+      video.addEventListener("playing", () => {
+        if (!wantRef.current) video.pause();
+      });
       document.addEventListener("visibilitychange", onVisibility);
       void video.play().catch(() => retryOnNextGesture(video));
     })();
@@ -92,6 +105,7 @@ function useReelTexture(enabled: boolean) {
     return () => {
       alive = false;
       document.removeEventListener("visibilitychange", onVisibility);
+      // The element is discarded below, and its listeners with it.
       hlsRef.current?.destroy();
       hlsRef.current = null;
       texRef.current?.dispose();
@@ -107,6 +121,13 @@ function useReelTexture(enabled: boolean) {
       setTexture(null);
     };
   }, [enabled]);
+
+  useEffect(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    if (playing && !document.hidden) void video.play().catch(() => {});
+    else if (!playing) video.pause();
+  }, [playing, texture]);
 
   return texture;
 }
@@ -373,10 +394,13 @@ function Reel({
  */
 function IntroCube({
   visible,
+  playing = true,
   warp = false,
   box,
   onReady,
 }: {
+  /** False holds the reel on its current frame. */
+  playing?: boolean;
   /** The reel has a frame to show. */
   onReady?: () => void;
   /** False once the intro is dismissed; tears the stream down. */
@@ -396,7 +420,7 @@ function IntroCube({
    */
   box?: { width: number; height: number };
 }) {
-  const texture = useReelTexture(visible);
+  const texture = useReelTexture(visible, playing);
   useEffect(() => {
     if (texture) onReady?.();
   }, [texture, onReady]);

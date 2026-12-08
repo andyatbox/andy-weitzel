@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import LogoMark from "./LogoMark";
 import IntroCube from "./IntroCube";
 import WeatherPanel from "./WeatherPanel";
 import type { Greeting } from "@/app/api/greeting/route";
 import { MARK_AT, MARK_MS, rise } from "@/lib/entrance";
+import { CUES as FILM, DURATION as FILM_DURATION } from "@/motion/aw-logo/scene.mjs";
+import { createPlayer } from "@/motion/aw-logo/web/player.mjs";
 
 // The landing used to be a *gate*: a full-page plate at z-80 over the work,
 // with its own copy of the nav along the bottom and a Portfolio pill in the
@@ -27,37 +28,44 @@ import { MARK_AT, MARK_MS, rise } from "@/lib/entrance";
 // was the thing the note needed to sit on.
 
 // The longest the arrival waits for the reel's first frame. Past it the page
-// comes in with the mark black and the film fades into it when it lands.
+// comes in anyway: the tint is opaque until the mark has scaled up, so a reel
+// that lands late is never seen arriving.
 const REEL_WAIT_MS = 2500;
 
-// The mark arrives solid black, so the first thing read is the logo itself,
-// and the reel fades up inside it this long after the arrival begins, over
-// REEL_FADE_MS. Once only: coming back up from the work, the film is already
-// there.
-const REEL_HOLD_MS = 2000;
-const REEL_FADE_MS = 1500;
+// The logo film: the AW mark building itself, black on white, scaling up,
+// pouring into a parallelogram, a rectangle and a pill, and then running all
+// of it backwards to an empty frame. It is drawn live, a frame at a time, by
+// motion/aw-logo's own player from the same scene its MP4 is rendered from —
+// so there is no clip to re-render and host, it is sharp at any size, and its
+// cue times are read straight off the scene: a hold changed in
+// motion/aw-logo/scene.mjs moves the film and the reel's cues together.
+// It used to be that MP4, served from public/, with the cues copied into a
+// JSON file by the render.
+const FILM_ASPECT = 16 / 9;
+// A frame that took longer than this (a background tab, a debugger) is
+// counted as this, so the film resumes rather than leaping ahead.
+const FILM_MAX_STEP = 0.1;
+// How long after the arrival begins the film starts. Its first frame is
+// blank white, so until then the landing is the page and its two rows.
+const FILM_DELAY_MS = 800;
 
-// The mark's own proportions (LogoMark's viewBox), which the reel's box and
-// the plate's hole both have to agree with.
-const LOGO_ASPECT = 250 / 128.4459;
+// The tint over the reel. Opaque while the mark is small, so the build and
+// the unbuild read as black ink; let down to this while it is large, so the
+// reel shows through it. It eases over the film's own scale (`FILM.fade`),
+// opening as the mark grows and closing as it shrinks back, and the reel
+// runs only while the tint is anything but opaque: it starts as the tint
+// begins to open and is paused once it has closed, so it is never seen to
+// start or stop.
+const TINT_LIT = 0.35;
+const TINT_MS = Math.round(FILM.fade * 1000);
 
-// How far the reel's box is drawn outside the mark, each side. The box is
-// what `cover` crops for, so it decides the framing: tight to the mark means
-// the picture is composed for the letterforms rather than for the window and
-// then mostly thrown away. A little larger than the mark rather than exactly
-// it, so the crop has a margin to be wrong by — a video that lands a pixel
-// off, or a mark whose rounding differs by one, still has picture under every
-// hole instead of a hairline of page showing through an edge.
+// How far the reel's box is drawn outside the film's, each side. The box is
+// what `cover` crops for, so it decides the framing. A little larger than the
+// film rather than exactly it, so the crop has a margin to be wrong by — a
+// video that lands a pixel off still has picture under every hole instead of
+// a hairline of page showing through an edge.
 const VIDEO_BLEED = 15;
 
-// How much of the window the mark takes, by width and by height, with the
-// smaller of the two winning so it always fits both. The height share is the
-// one that binds on a wide window; it is kept well under half so the rows at
-// top and bottom have their own air rather than crowding the mark.
-const MARK_W = 0.58;
-const MARK_H = 0.52;
-const MARK_W_PHONE = 0.78;
-const MARK_H_PHONE = 0.38;
 /**
  * How far the two rows are held inside the window. The page uses it too — it
  * is what the navbar's resting position is measured from, so the weather and
@@ -69,31 +77,26 @@ const MARK_H_PHONE = 0.38;
  */
 export const landingEdge = (width: number) => (width < 640 ? 26 : 34);
 
-// And never more than this much of the band actually left between the two
-// rows. The window shares almost always bind first; this is the floor under a
-// short window, where they would not.
-const MARK_BAND_FILL = 0.92;
-
 // When the chevron at the foot of the landing arrives, after the navbar's
 // own items have risen in.
 const CHEVRON_AT = 1600;
 
-// The mark's overall size, applied after the fits above, so it shrinks the
-// same share whichever of them binds.
-const MARK_SCALE = 0.88;
-
 /**
- * The landing: the AW monogram with the sizzle reel playing inside it and the
+ * The landing: the AW logo film with the sizzle reel playing inside it and the
  * visitor's own weather above.
  *
  * The reel is not composited into the mark — it is simply behind it, and the
  * mark is a hole. A white plate covers the whole section with
- * `mix-blend-mode: screen` over the reel's box: under screen, white stays
- * white whatever is beneath it and black resolves to exactly what is beneath
- * it, so the plate reads as a white page and the mark's black letterforms
- * read as windows cut through it. Nothing is masked, clipped or drawn twice;
- * there is one copy of the art, held still, and it
- * carries film because of what it is painted over.
+ * `mix-blend-mode: screen` over the reel's box, and the logo film plays inside
+ * the plate: under screen, white stays white whatever is beneath it and black
+ * resolves to exactly what is beneath it, so the plate and the film's white
+ * read as one page and its black shapes read as windows cut through it.
+ *
+ * What the windows show is the tint's business. It is opaque black while the
+ * mark is small, so the build and the unbuild are plain black ink; as the
+ * mark scales up the reel starts and the tint lets down to TINT_LIT, and as
+ * it scales back down the tint closes over the reel and the reel stops.
+ * The film loops, and so does all of that, read off its own playhead.
  *
  * That only holds while nothing between the plate and the canvas isolates
  * the blend — see the stacking gotcha in CLAUDE.md. The plate and the tint
@@ -101,8 +104,8 @@ const MARK_SCALE = 0.88;
  * positioned after them in source order instead.
  *
  * Three rows: the weather sits at the top, the navbar rests at the bottom
- * (rendered by the page, not here, because it leaves), and the mark is
- * centred in what the two leave between them. On a wide window the weather is one row the navbar's own height and
+ * (rendered by the page, not here, because it leaves), and the film fills
+ * the height the two leave between them, centred across the window. On a wide window the weather is one row the navbar's own height and
  * that centre is the centre of the window; on a phone it stacks to three
  * rows and the centre moves down to suit, which is why the band is measured
  * rather than stated. Stating it as the navbar's height — on the grounds
@@ -204,13 +207,72 @@ export default function AgentIntro({
     return () => cancelAnimationFrame(id);
   }, [ready, entered, onEnter]);
 
-  // The reel stays behind black until the logo has been seen as a logo.
-  const [reelShown, setReelShown] = useState(false);
+  // The film: started a beat after the arrival, held while the page is down
+  // at the work (nothing can see it), and picked up where it left off on the
+  // way back. `lit` is which half of its loop it is in, read off the
+  // playhead every frame — a flag that changes twice a loop, so the render
+  // it costs is twice a loop.
+  const filmRef = useRef<HTMLCanvasElement>(null);
+  const playerRef = useRef<ReturnType<typeof createPlayer> | null>(null);
+  const playheadRef = useRef(0);
+  // The player lives as long as the canvas. Without WebGL2 there is no film,
+  // and the plate is simply white: the landing without its mark.
   useEffect(() => {
-    if (!entered || reelShown) return;
-    const t = setTimeout(() => setReelShown(true), REEL_HOLD_MS);
+    const canvas = filmRef.current;
+    if (!canvas) return;
+    try {
+      playerRef.current = createPlayer(canvas);
+      playerRef.current.draw(playheadRef.current);
+    } catch (e) {
+      console.warn("logo film unavailable:", e);
+      playerRef.current = null;
+    }
+    return () => {
+      playerRef.current?.dispose();
+      playerRef.current = null;
+    };
+  }, []);
+  const [filmGo, setFilmGo] = useState(false);
+  useEffect(() => {
+    if (!entered || filmGo) return;
+    const t = setTimeout(() => setFilmGo(true), FILM_DELAY_MS);
     return () => clearTimeout(t);
-  }, [entered, reelShown]);
+  }, [entered, filmGo]);
+  const [lit, setLit] = useState(false);
+  useEffect(() => {
+    if (!filmGo || !reelOn) return;
+    let id = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const dt = Math.min((now - last) / 1000, FILM_MAX_STEP);
+      last = now;
+      const t = (playheadRef.current + dt) % FILM_DURATION;
+      playheadRef.current = t;
+      playerRef.current?.draw(t);
+      setLit(t >= FILM.reelOn && t < FILM.reelOff);
+      id = requestAnimationFrame(tick);
+    };
+    id = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(id);
+  }, [filmGo, reelOn]);
+
+  // A resize while the film is held redraws the frame it is held on, at the
+  // new size; while it runs, the next frame does that anyway.
+  useEffect(() => {
+    playerRef.current?.draw(playheadRef.current);
+  }, [width, height, navH]);
+
+  // The reel runs while the mark is lit, and stops only once the tint has
+  // closed back over it: nothing plays that cannot be seen.
+  const [reelPlaying, setReelPlaying] = useState(false);
+  useEffect(() => {
+    if (lit) {
+      setReelPlaying(true);
+      return;
+    }
+    const t = setTimeout(() => setReelPlaying(false), TINT_MS);
+    return () => clearTimeout(t);
+  }, [lit]);
 
   const rowIn = (shown: boolean): React.CSSProperties => ({
     opacity: shown ? 1 : 0,
@@ -219,7 +281,7 @@ export default function AgentIntro({
       "opacity 1s cubic-bezier(0.65, 0, 0.2, 1), transform 1s cubic-bezier(0.65, 0, 0.2, 1)",
     pointerEvents: shown ? "auto" : "none",
   });
-  // The rise of the mark's three layers. Their fade is the veil's, below:
+  // The rise of the film's three layers. Their fade is the veil's, below:
   // opacity on any of them would isolate the plate's blend.
   const markIn: React.CSSProperties = {
     translate: rise(entered, MARK_AT, MARK_MS).translate,
@@ -255,22 +317,14 @@ export default function AgentIntro({
   const markBottom = Math.max(markTop, height - edge - navH);
   const centerY = (markTop + markBottom) / 2;
   const band = markBottom - markTop;
-  // Sized from the window rather than measured out of the layout. The gate
-  // used to climb to a fit in a layout effect because a column of stacked
-  // copy has a height only the browser knows; a centred mark between two
-  // edge-pinned rows has one this arithmetic knows, so the loop is gone.
-  const markW = Math.round(
-    MARK_SCALE *
-    Math.min(
-      width * (isPhone ? MARK_W_PHONE : MARK_W),
-      height * (isPhone ? MARK_H_PHONE : MARK_H) * LOGO_ASPECT,
-      band * MARK_BAND_FILL * LOGO_ASPECT,
-    ),
-  );
-  const markH = Math.round(markW / LOGO_ASPECT);
+  // The film fills the height between the rows, at its own 16:9, and is
+  // centred across the window; on a window too narrow for that (a phone held
+  // upright) it takes the width instead and is centred in the band.
+  const filmW = Math.round(Math.min(width, band * FILM_ASPECT));
+  const filmH = Math.round(filmW / FILM_ASPECT);
   const reelBox = {
-    width: markW + VIDEO_BLEED * 2,
-    height: markH + VIDEO_BLEED * 2,
+    width: filmW + VIDEO_BLEED * 2,
+    height: filmH + VIDEO_BLEED * 2,
   };
 
   // A phone sets four readings on one line, so its figures are the smaller.
@@ -288,7 +342,7 @@ export default function AgentIntro({
       className="relative isolate w-full overflow-hidden bg-black"
       style={{ height }}
     >
-      {/* The reel, in a box the size of the mark. The wrapper is a line of
+      {/* The reel, in a box the size of the film. The wrapper is a line of
           no height across the window at the mark's own centre: IntroCube
           centres its box on its container, so a container with nothing to
           centre in puts it exactly there. */}
@@ -298,31 +352,17 @@ export default function AgentIntro({
       >
         <IntroCube
           visible={reelOn}
+          playing={reelPlaying}
           warp={warp && reelOn}
           box={reelBox}
           onReady={onReelReady}
         />
       </div>
 
-      {/* The reel's darkening tint, and the only one: the shader used to dim
-          the picture as well, and the two multiplied into a number nobody
-          could name. Over the box rather than the window, since the box is
-          the only part of the reel anyone ever sees. */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute left-1/2 bg-black/20"
-        style={{
-          ...reelBox,
-          top: centerY,
-          transform: "translate(-50%, -50%)",
-          ...markIn,
-        }}
-      />
-
-      {/* Black over the reel until it is time to show it: the mark reads as
-          a plain black logo first, and the film fades up into it. Below the
-          plate, and the plate's own blend is untouched — this is just more
-          black under it, the same black the page is. */}
+      {/* The reel's tint, and the only one: opaque while the mark is small,
+          TINT_LIT while it is large, easing between the two over the scale.
+          Below the plate, so the plate's own blend is untouched — this is
+          just black under it, the same black the page is. */}
       <div
         aria-hidden
         className="pointer-events-none absolute left-1/2 bg-black"
@@ -331,17 +371,14 @@ export default function AgentIntro({
           top: centerY,
           transform: "translate(-50%, -50%)",
           ...markIn,
-          opacity: reelShown ? 0 : 1,
-          transition: `${markIn.transition}, opacity ${REEL_FADE_MS}ms ease`,
+          opacity: lit ? TINT_LIT : 1,
+          transition: `${markIn.transition}, opacity ${TINT_MS}ms ease`,
         }}
       />
 
-      {/* The plate: white, the full section, screened over everything above.
-          The mark's black is the hole the reel shows through. It is held
-          still here (the stripes don't slide, as they do in the navbar's
-          mark): the film is the movement, and a second one over it is noise.
-          No z-index, deliberately; see the
-          component note. */}
+      {/* The plate: white, the full section, screened over everything above,
+          with the logo film inside it. The film's black is the hole the reel
+          shows through. No z-index, deliberately; see the component note. */}
       <div
         aria-hidden
         className="pointer-events-none absolute inset-0 bg-white"
@@ -350,14 +387,14 @@ export default function AgentIntro({
         <div
           className="absolute left-1/2"
           style={{
-            width: markW,
-            height: markH,
+            width: filmW,
+            height: filmH,
             top: centerY,
             transform: "translate(-50%, -50%)",
             ...markIn,
           }}
         >
-          <LogoMark still className="h-full w-full text-black" />
+          <canvas ref={filmRef} className="block h-full w-full" />
         </div>
       </div>
 
