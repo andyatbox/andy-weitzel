@@ -6,7 +6,11 @@ import IntroCube from "./IntroCube";
 import WeatherPanel from "./WeatherPanel";
 import type { Greeting } from "@/app/api/greeting/route";
 import { MARK_AT, MARK_MS, rise } from "@/lib/entrance";
-import { CUES as FILM, DURATION as FILM_DURATION } from "@/motion/aw-logo/scene.mjs";
+import {
+  CUES as FILM,
+  DURATION as FILM_DURATION,
+  RECT_SHARE as FILM_RECT,
+} from "@/motion/aw-logo/scene.mjs";
 import { createPlayer } from "@/motion/aw-logo/web/player.mjs";
 
 // The landing used to be a *gate*: a full-page plate at z-80 over the work,
@@ -51,19 +55,46 @@ const FILM_DELAY_MS = 800;
 
 // The tint over the reel. Opaque while the mark is small, so the build and
 // the unbuild read as black ink; let down to this while it is large, so the
-// reel shows through it. It eases over the film's own scale (`FILM.fade`),
+// reel shows through it. Nothing: the reel is shown at its own brightness,
+// with no black left over it (it was 35%, from when the reel was a dimmed
+// backdrop behind type). It eases over the film's own scale (`FILM.fade`),
 // opening as the mark grows and closing as it shrinks back, and the reel
 // runs only while the tint is anything but opaque: it starts as the tint
 // begins to open and is paused once it has closed, so it is never seen to
 // start or stop.
-const TINT_LIT = 0.35;
+const TINT_LIT = 0;
 const TINT_MS = Math.round(FILM.fade * 1000);
 
-// How far the reel's box is drawn outside the film's, each side. The box is
-// what `cover` crops for, so it decides the framing. A little larger than the
-// film rather than exactly it, so the crop has a margin to be wrong by — a
-// video that lands a pixel off still has picture under every hole instead of
-// a hairline of page showing through an edge.
+// The pill is held for the whole reel. The reel starts from the top as the
+// mark begins to scale up (`FILM.reelOn`), and the film waits on the pill
+// until the reel has only `REVERSE_LEAD` left to run — the time the film
+// takes, running backwards, to get from the pill to the moment the mark
+// starts to shrink (`FILM.reelOff`). So the reel's last frame arrives just as
+// the mark closes over it, whatever the reel's length: it is read off the
+// video element, not stated, and a new asset changes the hold by itself.
+// The wait is timed by the video's own clock rather than the film's, so a
+// reel that stalls to buffer stretches the hold instead of being cut short.
+const REVERSE_LEAD = FILM.reelOff - FILM.holdEnd;
+
+/**
+ * How much of the reel is left to run, or null when there is no reel to time
+ * the hold against — none yet, its length not known, or paused for a reason
+ * of its own (a browser that refused to autoplay it). Then the pill is held
+ * for the scene's own `TL.hold`, as if there were no reel at all.
+ */
+function reelLeft(video: HTMLVideoElement | null): number | null {
+  if (!video || !Number.isFinite(video.duration) || video.duration <= 0) return null;
+  if (video.ended) return 0;
+  if (video.paused) return null;
+  return video.duration - video.currentTime;
+}
+
+// How far the reel's box is drawn outside the film's, each side, so a box
+// that lands a pixel off still has picture under every hole instead of a
+// hairline of page showing through an edge. It no longer decides the
+// framing: the reel's own frame is fitted to the film's 16:9 rectangle
+// (`FILM_RECT`), and the box only has to reach past the logo's tips, where
+// IntroCube mirrors the picture to fill it.
 const VIDEO_BLEED = 15;
 
 /**
@@ -94,9 +125,11 @@ const CHEVRON_AT = 1600;
  *
  * What the windows show is the tint's business. It is opaque black while the
  * mark is small, so the build and the unbuild are plain black ink; as the
- * mark scales up the reel starts and the tint lets down to TINT_LIT, and as
- * it scales back down the tint closes over the reel and the reel stops.
- * The film loops, and so does all of that, read off its own playhead.
+ * mark scales up the reel starts from the top and the tint lets down to
+ * TINT_LIT, the film holds on its pill for the whole of the reel, and as the
+ * mark scales back down the tint closes over the reel's last frame and the
+ * reel stops. The film loops, and so does all of that, read off its own
+ * playhead — except the length of the hold, which is read off the reel's.
  *
  * That only holds while nothing between the plate and the canvas isolates
  * the blend — see the stacking gotcha in CLAUDE.md. The plate and the tint
@@ -215,6 +248,9 @@ export default function AgentIntro({
   const filmRef = useRef<HTMLCanvasElement>(null);
   const playerRef = useRef<ReturnType<typeof createPlayer> | null>(null);
   const playheadRef = useRef(0);
+  // The reel's video element, while IntroCube has one: what the pill's hold
+  // is timed by.
+  const reelRef = useRef<HTMLVideoElement | null>(null);
   // The player lives as long as the canvas. Without WebGL2 there is no film,
   // and the plate is simply white: the landing without its mark.
   useEffect(() => {
@@ -246,7 +282,25 @@ export default function AgentIntro({
     const tick = (now: number) => {
       const dt = Math.min((now - last) / 1000, FILM_MAX_STEP);
       last = now;
-      const t = (playheadRef.current + dt) % FILM_DURATION;
+      const prev = playheadRef.current;
+      let t = prev + dt;
+      // On the pill: stay there while the reel has more than the reverse's
+      // lead left, and go on from the end of the hold once it hasn't. With
+      // no reel to time against, the hold simply runs its scene length.
+      if (t >= FILM.holdStart && prev < FILM.holdEnd) {
+        const left = reelLeft(reelRef.current);
+        if (left !== null) {
+          t = left > REVERSE_LEAD ? Math.max(prev, FILM.holdStart) : Math.max(t, FILM.holdEnd);
+        }
+      }
+      t %= FILM_DURATION;
+      // The mark starts to open: the reel starts from the top. It was
+      // rewound when it last stopped, so this is a no-op unless something
+      // has moved it since (the first play that gets a frame out of iOS).
+      if (prev < FILM.reelOn && t >= FILM.reelOn) {
+        const v = reelRef.current;
+        if (v && v.currentTime > 0.25) v.currentTime = 0;
+      }
       playheadRef.current = t;
       playerRef.current?.draw(t);
       setLit(t >= FILM.reelOn && t < FILM.reelOff);
@@ -263,14 +317,20 @@ export default function AgentIntro({
   }, [width, height, navH]);
 
   // The reel runs while the mark is lit, and stops only once the tint has
-  // closed back over it: nothing plays that cannot be seen.
+  // closed back over it: nothing plays that cannot be seen. Stopped, it is
+  // rewound at once rather than as the mark next opens, so the stream has
+  // the whole of the build to fetch its first seconds again.
   const [reelPlaying, setReelPlaying] = useState(false);
   useEffect(() => {
     if (lit) {
       setReelPlaying(true);
       return;
     }
-    const t = setTimeout(() => setReelPlaying(false), TINT_MS);
+    const t = setTimeout(() => {
+      setReelPlaying(false);
+      const v = reelRef.current;
+      if (v && v.currentTime > 0) v.currentTime = 0;
+    }, TINT_MS);
     return () => clearTimeout(t);
   }, [lit]);
 
@@ -326,6 +386,12 @@ export default function AgentIntro({
     width: filmW + VIDEO_BLEED * 2,
     height: filmH + VIDEO_BLEED * 2,
   };
+  // The film's 16:9 rectangle, which the pill rounds off: the reel's whole
+  // frame, exactly, so nothing of the picture is cropped inside the pill.
+  const reelFrame = {
+    width: filmW * FILM_RECT.x,
+    height: filmH * FILM_RECT.y,
+  };
 
   // A phone sets four readings on one line, so its figures are the smaller.
   const panelSize = isPhone
@@ -355,7 +421,9 @@ export default function AgentIntro({
           playing={reelPlaying}
           warp={warp && reelOn}
           box={reelBox}
+          frame={reelFrame}
           onReady={onReelReady}
+          reelRef={reelRef}
         />
       </div>
 

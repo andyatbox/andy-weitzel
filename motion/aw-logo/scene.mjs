@@ -91,7 +91,9 @@ export const TL = {
   straightenDur: 0.15, // its sides snap up: a 16:9 rectangle
   rectBeat: 0.044,
   pillDur: 0.45, // its corners round off into a pill
-  hold: 5.8, // the pill, held long
+  // The pill, held long. On the site this is only a fallback: the landing
+  // holds the pill for as long as the reel inside it runs (CUES.holdStart).
+  hold: 5.8,
   tail: 0.018, // white at the very end
 };
 // Everything worked out from TL (and P, below) is recomputed by retime(), so
@@ -518,6 +520,11 @@ function liquidFieldOf({ A, SOFT }) {
 // sh = CS, the rectangle sh = 0 and a = 16:9 of its height, halved.
 const A_P = -(X0 + CS * YB);
 const A_RECT = ((YB - YT) * 16) / 9 / 2;
+// The 16:9 rectangle (and so the pill's bounding box) as a share of the
+// frame, centred in it: the landing fits the reel's own frame to exactly
+// this, so the whole picture is seen inside the pill and none of it is lost
+// off the top and bottom.
+export const RECT_SHARE = { x: (2 * A_RECT) / WIDTH, y: (YB - YT) / HEIGHT };
 function solidScene(f) {
   const ox = WIDTH / 2, oy = HEIGHT / 2;
   if (f < PILL_START) {
@@ -586,11 +593,17 @@ export function retime() {
   // page 3's size, and closes over the reel as the mark, running backwards,
   // scales back down to it. `fade` is how long each of those takes, the
   // scale's own duration, so the reel arrives and leaves with the move.
+  // `holdStart` / `holdEnd` bound the pill's hold: the landing stretches it
+  // to the reel's own length (TL.hold is only what it falls back to), and
+  // nothing changes on screen inside it, so it can wait there for as long as
+  // it likes and pick up again at `holdEnd`.
   const scaleEnd = TL.scaleStart + TL.scaleDur;
   CUES = {
     reelOn: TL.scaleStart,
     reelOff: REV_START + (FWD_END - scaleEnd),
     fade: TL.scaleDur,
+    holdStart: FWD_END,
+    holdEnd: REV_START,
     duration: DURATION,
   };
   R_END = (P.endRound * (SW / NRM)) / 2;

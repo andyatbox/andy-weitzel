@@ -6,7 +6,9 @@ landing imports `web/player.mjs` and draws each frame on a canvas, and reads
 its cues straight from `CUES` in `scene.mjs` -- when the reel starts
 (`reelOn`, as the mark starts to scale up) and stops (`reelOff`, as it starts
 to scale back down), and `fade`, the scale's duration, which the tint over
-the reel eases across. So a change to `TL` or `P` here is on the site at the
+the reel eases across. The pill's hold (`holdStart` / `holdEnd`) is
+stretched on the site to the reel's own length, so `TL.hold` there is only a
+fallback. So a change to `TL` or `P` here is on the site at the
 next reload; nothing needs rendering. The MP4 below is only for places code
 can't run (social, decks, email), and `render.mjs` writes nothing into the
 site.

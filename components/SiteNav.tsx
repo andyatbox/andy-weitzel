@@ -66,9 +66,9 @@ const PILL_GAP = 12;
 const MENU_MS = 800;
 
 /**
- * One of the three quiet links, leaning toward the cursor.
+ * One of the quiet links, leaning toward the cursor.
  *
- * A component rather than three refs in the bar, because `useMagnetic` is a
+ * A component rather than a ref per link in the bar, because `useMagnetic` is a
  * hook and hooks cannot be called in a loop over a list of labels. It holds
  * nothing but the ref.
  */
@@ -173,7 +173,6 @@ export interface SiteNavProps {
   /** The pill, on the landing: down on to the work. */
   onEnterWork: () => void;
 
-  onOpenReel: () => void;
   onOpenInfo: (kind: "resume" | "contact") => void;
   /** The logo: back to the top of the landing. */
   onHome: () => void;
@@ -199,16 +198,15 @@ export default function SiteNav({
   onOpenFilters,
   onResetTags,
   onEnterWork,
-  onOpenReel,
   onOpenInfo,
   onHome,
   onLinkHover,
 }: SiteNavProps) {
   const boxRef = useRef<HTMLDivElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  // All four controls lean toward the cursor. The pill takes the hook
+  // All three controls lean toward the cursor. The pill takes the hook
   // directly rather than through a wrapper, because it already owns its own
-  // markup and its measured width; the three quiet links go through
+  // markup and its measured width; the two quiet links go through
   // `MagneticLink` below, which is the same hook with a button around it.
   const pillRef = useRef<HTMLButtonElement>(null);
   useMagnetic(pillRef);
@@ -590,24 +588,15 @@ export default function SiteNav({
     </button>
   );
 
-  // The same three links at whatever size is asked for: the row's own in
-  // the bar, the wordmark's inside the phone's open menu. A function rather
-  // than two copies, because three labels in two places is exactly the
-  // duplication this component exists to have removed.
+  // The same two links at whatever size is asked for: the row's own in the
+  // bar, the wordmark's inside the phone's open menu. A function rather than
+  // two copies, because the same labels in two places is exactly the
+  // duplication this component exists to have removed. There were three:
+  // Work Reel led them, opening the full reel over the page, and was removed
+  // with that overlay — the reel is what plays inside the landing's mark.
   const quietAt = (size: string, sep?: ReactNode) => (
     <>
       <Arrive on={entered} i={2}>
-        <MagneticLink
-          onClick={onOpenReel}
-          className={link}
-          size={size}
-          hover={hover}
-        >
-          Work Reel
-        </MagneticLink>
-      </Arrive>
-      {sep}
-      <Arrive on={entered} i={3}>
         <MagneticLink
           onClick={() => onOpenInfo("resume")}
           className={link}
@@ -618,7 +607,7 @@ export default function SiteNav({
         </MagneticLink>
       </Arrive>
       {sep}
-      <Arrive on={entered} i={4}>
+      <Arrive on={entered} i={3}>
         <MagneticLink
           onClick={() => onOpenInfo("contact")}
           className={link}
@@ -632,10 +621,11 @@ export default function SiteNav({
   );
   // The desktop row's gaps. They were `justify-between`, which keeps a slot
   // for the pill even once it has gone over an open project and so left a
-  // gap twice the others between the lockup and Work Reel. Spacers that grow
-  // do the same sharing at rest, and the one after the pill can ease to
-  // nothing with it, so the three links spread to fill the room it gave up.
-  // The basis is the old `gap-x-6`, the least any gap may be.
+  // gap twice the others between the lockup and the first link. Spacers that
+  // grow do the same sharing at rest, and the one after the pill can ease to
+  // nothing with it, so the lockup and the two links spread evenly over the
+  // room it gave up. The basis is the old `gap-x-6`, the least any gap may
+  // be.
   const spacer = (gone = false) => (
     <span
       aria-hidden
@@ -763,12 +753,12 @@ export default function SiteNav({
             </Arrive>
           </div>
         ) : (
-          /* Five children with a growing spacer between each, not three
-             groups, so every gap is equal instead of the three quiet links
-             bunching into a block at the right. The lockup is the first
+          /* Four children with a growing spacer between each, not groups,
+             so every gap is equal instead of the quiet links bunching into
+             a block at the right. The lockup is the first
              child and so is flush against the left gutter — which is the one
              thing here that must not move, since the landing's weather row
-             starts on that same line. `quiet` is a fragment, so its three
+             starts on that same line. `quiet` is a fragment, so its two
              buttons land in this row directly rather than inside a box of
              their own.
 
@@ -818,8 +808,8 @@ export default function SiteNav({
 
           The links are set at the wordmark's size and centred in it. The
           menu is the whole screen while it is open, so the size the bar uses
-          for a quiet link in a row would leave three small words adrift in
-          a white field. */}
+          for a quiet link in a row would leave two small words adrift in a
+          white field. */}
       {isPhone && (
         <div
           data-navmenu

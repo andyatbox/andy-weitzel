@@ -33,7 +33,11 @@ const MAX_TEXTURE_FPS = 30;
  * plays it only while `playing` asks: the landing holds it still until the
  * logo film has opened the mark up (see AgentIntro).
  */
-function useReelTexture(enabled: boolean, playing: boolean) {
+function useReelTexture(
+  enabled: boolean,
+  playing: boolean,
+  reelRef?: React.MutableRefObject<HTMLVideoElement | null>,
+) {
   const [texture, setTexture] = useState<THREE.VideoTexture | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   // Read by the listeners below, which outlive any one render.
@@ -58,7 +62,13 @@ function useReelTexture(enabled: boolean, playing: boolean) {
       if (!alive || !src) return;
 
       const video = createVideoElement();
+      // Played through once per opening of the mark, not looped: the landing
+      // holds the pill for exactly the reel's length and starts it from the
+      // top each time, so at its end it should rest on its last frame while
+      // the tint closes over it, not wrap round to its first.
+      video.loop = false;
       videoRef.current = video;
+      if (reelRef) reelRef.current = video;
 
       const tex = new THREE.VideoTexture(video);
       tex.colorSpace = THREE.SRGBColorSpace;
@@ -118,9 +128,10 @@ function useReelTexture(enabled: boolean, playing: boolean) {
         video.remove();
       }
       videoRef.current = null;
+      if (reelRef) reelRef.current = null;
       setTexture(null);
     };
-  }, [enabled]);
+  }, [enabled, reelRef]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -200,8 +211,10 @@ precision highp float;
 precision mediump float;
 #endif
 uniform sampler2D u_map;
-// Cover: the share of the picture each axis shows, 1 on the axis that fits.
-uniform vec2 u_crop;
+// How many of the picture's own widths and heights the canvas spans: below 1
+// on an axis the picture is cropped (cover), above 1 the canvas runs past the
+// picture's edge and is filled by mirroring it (see toUv).
+uniform vec2 u_scale;
 // Screen aspect, used to measure distance in units that are square on screen.
 uniform float u_aspect;
 // Cursor in those same units, its eased strength, and the effect's numbers.
@@ -216,8 +229,13 @@ uniform float u_warp;
 uniform float u_time;
 varying vec2 vNdc;
 
+// Past the picture's edge the picture is mirrored rather than clamped or
+// left black: the logo at full size reaches beyond the rectangle the reel's
+// frame is fitted to, and its tips are better under a reflection of the
+// footage's edge than under a smear of its last column or under nothing.
 vec2 toUv(vec2 ndc) {
-  return 0.5 + 0.5 * ndc * u_crop;
+  vec2 uv = 0.5 + 0.5 * ndc * u_scale;
+  return 1.0 - abs(1.0 - mod(uv, 2.0));
 }
 
 void main() {
@@ -273,10 +291,13 @@ void main() {
 function Reel({
   texture,
   warp,
+  frame,
 }: {
   texture: THREE.VideoTexture | null;
   /** The way in is under the cursor: turn the effect up. */
   warp: boolean;
+  /** See IntroCube's `frame`. */
+  frame?: { width: number; height: number };
 }) {
   const { size, gl } = useThree();
   const isTouch = useMemo(detectTouch, []);
@@ -288,7 +309,7 @@ function Reel({
     const geometry = new THREE.PlaneGeometry(2, 2);
     const uniforms = {
       u_map: { value: null as THREE.Texture | null },
-      u_crop: { value: new THREE.Vector2(1, 1) },
+      u_scale: { value: new THREE.Vector2(1, 1) },
       u_aspect: { value: 1 },
       u_mouse: { value: new THREE.Vector2(0, 0) },
       u_strength: { value: 0 },
@@ -346,9 +367,13 @@ function Reel({
     const vh = video?.videoHeight || 9;
     const va = vw / vh;
     const aspect = size.width / Math.max(1, size.height);
-    // Cover: fill both axes and crop the overflow off the longer one.
-    if (aspect > va) uniforms.u_crop.value.set(1, va / aspect);
-    else uniforms.u_crop.value.set(aspect / va, 1);
+    // The picture covers the frame (the whole canvas when there is none):
+    // it fills both of the frame's axes and crops any overflow off the
+    // longer one, and the canvas is then that many pictures across.
+    const fw = frame?.width || size.width;
+    const fh = frame?.height || size.height;
+    const pw = fw / fh > va ? fw : fh * va;
+    uniforms.u_scale.value.set(size.width / pw, size.height / (pw / va));
     uniforms.u_aspect.value = aspect;
 
     // The effect's radius and split are fractions of the canvas's short side,
@@ -397,12 +422,18 @@ function IntroCube({
   playing = true,
   warp = false,
   box,
+  frame,
   onReady,
+  reelRef,
 }: {
   /** False holds the reel on its current frame. */
   playing?: boolean;
   /** The reel has a frame to show. */
   onReady?: () => void;
+  /** Filled with the reel's video element while there is one, for a caller
+   *  that times itself to the reel: the landing holds the logo film's pill
+   *  for as long as the reel has left to run. */
+  reelRef?: React.MutableRefObject<HTMLVideoElement | null>;
   /** False once the intro is dismissed; tears the stream down. */
   visible: boolean;
   /** The way in is under the cursor: the reel warps behind it. */
@@ -419,8 +450,20 @@ function IntroCube({
    * the mark, so what survives is chosen rather than left over.
    */
   box?: { width: number; height: number };
+  /**
+   * The rectangle, centred in the box, that the reel's own frame is fitted
+   * to — covered exactly, so the whole picture is inside it. Past it, out to
+   * the box's edges, the picture is mirrored. Omitted, the frame is the box.
+   *
+   * The landing passes the logo film's 16:9 rectangle: the reel used to be
+   * cropped for the film's whole frame, which is a fifth larger, so the pill
+   * that rectangle rounds into lost a band of the picture off its top and
+   * bottom. The box stays the film's size because the logo at full size is
+   * wider than the rectangle, and its tips need picture under them too.
+   */
+  frame?: { width: number; height: number };
 }) {
-  const texture = useReelTexture(visible, playing);
+  const texture = useReelTexture(visible, playing, reelRef);
   useEffect(() => {
     if (texture) onReady?.();
   }, [texture, onReady]);
@@ -451,7 +494,7 @@ function IntroCube({
         style={{ position: "absolute", inset: 0 }}
       >
         <color attach="background" args={["#000000"]} />
-        <Reel texture={texture} warp={warp} />
+        <Reel texture={texture} warp={warp} frame={frame} />
       </Canvas>
     </div>
   );

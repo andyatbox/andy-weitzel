@@ -30,7 +30,6 @@ import Gallery, { columnSlotAt, type GridLabelLayout } from "./Gallery";
 import GridLabels from "./GridLabels";
 import ProjectModal, { type ActiveProject } from "./project/ProjectModal";
 import InfoModal, { type InfoKind } from "./InfoModal";
-import ReelOverlay from "./ReelOverlay";
 import PsychedelicFX from "./PsychedelicFX";
 import AgentIntro, { landingEdge } from "./AgentIntro";
 import SiteNav from "./SiteNav";
@@ -138,7 +137,6 @@ export default function PortfolioApp({
       ? initialPanel
       : null,
   );
-  const [reelOpen, setReelOpen] = useState(initialPanel === "reel");
   // The filter view: the rail trades the brand block for the tag row and the
   // strip of teasers becomes a grid. Deliberately not in the address — it is
   // a way of looking at a portfolio, not a place, and a link to it would be
@@ -321,7 +319,6 @@ export default function PortfolioApp({
   const applyPanel = useCallback((panel: Panel | null) => {
     infoOpenRef.current = panel !== null;
     setInfoModal(panel === "resume" || panel === "contact" ? panel : null);
-    setReelOpen(panel === "reel");
   }, []);
 
   useEffect(() => () => clearTimeout(routeTimer.current), []);
@@ -524,21 +521,6 @@ export default function PortfolioApp({
   const closeInfo = useCallback(() => {
     infoOpenRef.current = false;
     setInfoModal(null);
-    go({ panel: null });
-  }, [go]);
-
-  // The reel rides the same gate as the info panels: `infoOpenRef` is what
-  // tells the window-level scroll/drag handlers and the hover tooltip to
-  // stand down, and an overlay covering the gallery wants exactly that.
-  const openReel = useCallback(() => {
-    infoOpenRef.current = true;
-    setInfoModal(null);
-    setReelOpen(true);
-    go({ panel: "reel" });
-  }, [go]);
-  const closeReel = useCallback(() => {
-    infoOpenRef.current = false;
-    setReelOpen(false);
     go({ panel: null });
   }, [go]);
 
@@ -1504,7 +1486,6 @@ export default function PortfolioApp({
         onResetTags={resetTags}
         // The pill on the landing is the site's one way down on to the work.
         onEnterWork={goToWork}
-        onOpenReel={openReel}
         onOpenInfo={openInfo}
         onHome={returnToLanding}
         onLinkHover={setNavHover}
@@ -1514,10 +1495,6 @@ export default function PortfolioApp({
       {infoModal && (
         <InfoModal kind={infoModal} onClose={closeInfo} height={height} />
       )}
-
-      {/* The sizzle reel, flat and full-screen — the landing gate's shape and
-          sky play the same stream through WebGL. */}
-      {reelOpen && <ReelOverlay onClose={closeReel} height={height} />}
     </main>
   );
 }

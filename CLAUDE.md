@@ -153,10 +153,22 @@ shared one before adding a `duration-*`.
   large.** A tint over the reel's box is opaque black while the mark is
   small, so the build and the unbuild are plain black ink. As the mark
   starts to scale up (`reelOn`) the reel starts and the tint lets down to
-  `TINT_LIT` (35%) over the scale's own duration (`fade`); as the mark,
+  `TINT_LIT` — **0**, so the reel shows at its own brightness with no black
+  left over it (it was 35% while the reel was a dimmed backdrop) — over the
+  scale's own duration (`fade`); as the mark,
   running backwards, starts to scale back down (`reelOff`) the tint closes
   to black over the same and only then does the reel pause. Whenever the
-  reel cannot be seen it is paused. Both cues are read off the film's own
+  reel cannot be seen it is paused. **The pill is held for the whole reel**:
+  the reel starts from the top as the mark opens, and the film waits on the
+  pill (`CUES.holdStart`) until the reel has only `REVERSE_LEAD` left — the
+  time the reverse takes to get from the pill to `reelOff` — so its last
+  frame lands as the mark starts to shrink. That wait is read off the
+  video's own clock (`reelLeft`, through IntroCube's `reelRef`), so a new
+  asset changes the hold by itself and a buffering stall stretches it rather
+  than cutting the reel short; `TL.hold` is only the fallback when there is
+  no reel to time against. The reel is therefore not looped (it rests on
+  its last frame while the tint closes) and is rewound the moment it stops.
+  Both cues are read off the film's own
   playhead every frame and are imported straight from the scene (`CUES`,
   worked out from its `TL`), so a hold changed there moves the film and the
   cues together and nothing on the site restates a time. (It was an MP4 in
@@ -204,15 +216,24 @@ shared one before adding a `duration-*`.
   which is what keeps them in register. (That register is what `blend-test`
   checks, and the only way to prove it is to diff two clipped screenshots.)
   It sits over **`IntroCube.tsx`** — the sizzle reel (HLS via
-  `lib/hlsVideo.ts`) flat and cropped exactly as CSS `cover` would: a quad
-  covering the clip volume with the crop done in texture coordinates, so
-  there is no camera to pull back and no letterbox at any shape. It is
-  given a **`box` the size of the film plus `VIDEO_BLEED` (15px) all
-  round**, not the window: the reel is only ever seen through the film's
-  shapes, so a full-bleed picture was cropped for a shape nobody saw it in
-  and then mostly thrown away. A little larger than the film so the crop has
-  a margin to be wrong by: a video that lands a pixel off still has picture
-  under every hole. Its tint is **one** DOM layer over that box, under the
+  `lib/hlsVideo.ts`) flat, on a quad covering the clip volume with the fit
+  done in texture coordinates, so there is no camera to pull back and no
+  letterbox at any shape. It is given a **`box` the size of the film plus
+  `VIDEO_BLEED` (15px) all round**, not the window: the reel is only ever
+  seen through the film's shapes, so a full-bleed picture was cropped for a
+  shape nobody saw it in and then mostly thrown away. Inside that box the
+  reel's own frame is fitted to a **`frame`: the film's 16:9 rectangle**
+  (`RECT_SHARE` from the scene, 82.7% of the film each way), covered
+  exactly, so the pill that rectangle rounds into shows the whole picture.
+  It used to be cropped for the film's whole frame instead, which lost a
+  band off the top and bottom of every shot inside the pill. The box stays
+  the film's size because the logo at full size is wider than the
+  rectangle, and past the frame's edges the shader **mirrors** the picture
+  (`toUv`), so the logo's tips have footage under them rather than black.
+  Proving the fit: pause the reel and lay `drawImage` of the video over the
+  rectangle with `mix-blend-mode: difference` — the pill goes black.
+  Pausing it also makes the pill fall back to its 5.8s hold, so look
+  quickly. Its tint is **one** DOM layer over that box, under the
   plate so the blend is untouched; the shader's own
   `REEL_DIM` is gone, because the two used to compound into a number nobody
   could name. What the pointer does there is the **gallery teasers' own
@@ -278,7 +299,7 @@ shared one before adding a `duration-*`.
   and the row never reflows from nothing. Its **width is measured**: both
   labels are laid out hidden at the real type size and read back, because an
   element with `width: auto` cannot transition between two labels — it jumps,
-  and takes the three links beside it with it. The labels cross-fade stacked
+  and takes the links beside it with it. The labels cross-fade stacked
   on each other, and the inactive one is `visibility: hidden` as well as
   transparent, or the button reads as "PortfolioTags / 27 shown" to
   anything that asks for its text. (Which is also how to check it:
@@ -302,26 +323,31 @@ shared one before adding a `duration-*`.
   see the gotchas.
   **Over an open project the pill and its reset fade out entirely**
   (`pillGone`). On a desktop their slot closes with them — a grid track
-  eased from `1fr` to `0fr`, and the spacer after it to nothing — so Work
-  Reel / Resume / Contact spread evenly over the room it leaves. On a phone
+  eased from `1fr` to `0fr`, and the spacer after it to nothing — so the
+  lockup, Resume and Contact spread evenly over the room it leaves. On a phone
   their line is kept, since the bar's height is what the page is measured
   from, and the lockup and hamburger drop by half the vacated line
   (`rowDrop`) to sit centred in the bar.
   **Everything in the bar fires the hover warp** (`onLinkHover`): the
-  lockup, the pill, the reset X and the three links.
-  **All four controls lean toward the cursor** (`useMagnetic`, one per
-  control): the pill and each of Work Reel / Resume / Contact. It is a rAF
+  lockup, the pill, the reset X and the two links.
+  **All three controls lean toward the cursor** (`useMagnetic`, one per
+  control): the pill, Resume and Contact. It is a rAF
   lerp rather than a CSS transition, because a transition chases a value the
   pointer has already left behind and arrives late by exactly its own
   duration. It writes nothing but `transform`, subtracts its own
   displacement before measuring so the pull is to the element's resting
   place rather than to wherever it has crept, and is off for coarse pointers
   and under reduced motion.
-  **The row is five children, not three groups**, with a growing spacer
-  (`spacer()`, basis 24px) between each, which puts an equal gap between
-  every one of them rather than bunching Work Reel /
-  Resume / Contact into a block at the right; `quiet` is a fragment, so its
-  three buttons land in the row directly. The lockup is the first child and
+  **The row is four children, not groups** — the lockup, the pill, Resume,
+  Contact — with a growing spacer (`spacer()`, basis 24px) between each,
+  which puts an equal gap between every one of them rather than bunching
+  the links into a block at the right; `quiet` is a fragment, so its two
+  buttons land in the row directly. Equal is measured, not assumed: gap to
+  gap between the visible controls, on the landing, at the work and over an
+  open project. **Work Reel is gone**: it led the links and opened the full
+  4m35s reel flat over the page (`ReelOverlay`, `?panel=reel`), and was
+  removed with that overlay on 2026-12-07 — the reel is what plays inside
+  the landing's mark. The lockup is the first child and
   so flush against the left gutter, which is the one thing in the bar that
   must not move — the landing's weather row starts on that same line.
   A phone keeps the lockup and a two-bar hamburger on the first line and
@@ -369,8 +395,8 @@ shared one before adding a `duration-*`.
   bar rests inside the landing's bottom band with air under it, so the room
   above it is less than that. The links inside are set at the **wordmark's**
   size and centred — the menu is the whole screen while it is open, and the
-  size a quiet link takes in a row leaves three small words adrift in a
-  white field — and the list is held at its full height against the bar's
+  size a quiet link takes in a row leaves two small words adrift in a white
+  field — and the list is held at its full height against the bar's
   own edge so the panel uncovers it rather than sliding it half the window. `data-navrow` marks the row that carries the gutters; the bar's
   actual first child is the hidden block the two labels are measured in.
 - **`components/WeatherPanel.tsx`** — the landing's dateline and weather, as
@@ -676,22 +702,12 @@ shared one before adding a `duration-*`.
   The PDF itself is `public/Andrew-Weitzel-Resume.pdf`, which the panel links
   to — so a new résumé is two changes, the file and the copy, and they are
   meant to say the same thing.
-- **`components/ReelOverlay.tsx`** — "Work Reel", the link that leads the row
-  with Resume and Contact in the navbar: the sizzle reel full-screen and
-  flat, the one place on the site it is shown with no shader between it and
-  the viewer. A plain `<video>`, so none of the WebGL texture plumbing
-  applies — only `attachHls` is shared, since how to play a Gumlet stream at
-  all is the same question everywhere. **This and the landing's reel are two
-  different films**: the landing runs a shorter cut inside the mark, and this
-  is the full 4m35s reel someone chooses to sit through. Both ids live in
-  `lib/reel.ts` (`REEL_WATCH_EMBED` / `REEL_BACKDROP_EMBED`) — a constant
-  exported from `IntroCube` would drag R3F in behind it — and there is
-  deliberately no shared `REEL_EMBED` name left to grab by accident, which is
-  what a caller reaching for "the reel" used to get. Neither asset has an
-  audio track (every rendition in either manifest is video-only), which is
-  why there is no sound control. It rides `infoOpenRef` in `PortfolioApp`
-  like the info panels, which is what tells the window-level drag and the
-  hover tooltip to stand down.
+- **`lib/reel.ts`** — the landing reel's Gumlet id (`REEL_BACKDROP_EMBED`),
+  in a file of its own because a constant exported from `IntroCube` would
+  drag R3F in behind it. There was a second, the full 4m35s reel the
+  navbar's Work Reel link opened flat and full-screen (`ReelOverlay`,
+  `REEL_WATCH_EMBED`); both went with that link on 2026-12-07, and the
+  history has them.
 - **`.title-type`** (`app/globals.css`) — the open project's own title and
   every heading down its story: -0.03em of tracking and 0.98 leading, so a
   line of large type reads as one shape. Near the navbar wordmark's
@@ -765,7 +781,7 @@ shared one before adding a `duration-*`.
   null for a fixed element. Portalling out is the one fix that cannot drift,
   because nothing is left between the pill and the window.
 - **`lib/magnetic.ts`** — `useMagnetic`: the lean toward the cursor, now on
-  all four of the navbar's controls rather than on one way-in button. A rAF
+  all three of the navbar's controls rather than on one way-in button. A rAF
   lerp, not a CSS transition — a transition chases a value the pointer has
   already left and so arrives late by its own duration, which on a pull this
   small is the whole effect. It writes only `transform`, and subtracts its
@@ -920,7 +936,7 @@ shared one before adding a `duration-*`.
   flattened into single slides here, so nothing downstream knows about them.
 - **`lib/routes.ts`** — every URL on the site and the one place that maps
   between them and app state. There are two: `/`, and `/<slug>` for an open
-  project, plus `?panel=resume|contact|reel` for the three overlays (a query,
+  project, plus `?panel=resume|contact` for the two overlays (a query,
   so an overlay keeps whatever page it was opened over, and back closes it
   rather than leaving the page).
   **The work has no address of its own.** It was `/work`, and that was a
@@ -1011,11 +1027,7 @@ panel followed it, so black is type and strokes, and white is ground.
   inverted to black-on-white. It was the last dark surface;
 - **the 404** (`app/not-found.tsx`) — white, with one way out. It had two
   buttons, "Start over" and one to the portfolio, which are the same address
-  now;
-- **`ReelOverlay`** — a white letterbox around the film, with the close
-  control a solid black disc and the cross knocked out of it in white. An
-  outlined mark there disappeared into whichever frame of the reel was
-  behind it, since the picture runs under it on one side.
+  now.
 
 **Five colours in all of this are *mechanisms*, not theme, and must never be
 swapped:**
@@ -1142,7 +1154,7 @@ swapped:**
 - **Tailwind's `width: auto` cannot transition, so a label that changes has
   to be measured.** The navbar's one pill reads Portfolio on the landing and
   `Tags / 27 shown` at the work; with an auto width it jumped between
-  them and took the three links beside it along. Both labels are laid out
+  them and took the links beside it along. Both labels are laid out
   hidden at the real type size and read back (`pillW` in `SiteNav`), and the
   button's width is set from whichever is current. Two things that bit while
   doing it: an `opacity: 0` label still contributes to `innerText`, so the

@@ -27,7 +27,7 @@ import { PORTFOLIO_LABEL } from "./portfolioMeta";
  * title the page, and the app reads the same thing in the browser to keep the
  * address bar in step with what is on screen.
  *
- * The overlays (resumé, contact, the reel) are a query rather than a path
+ * The overlays (resumé, contact) are a query rather than a path
  * because they cover something: a visitor who opens one and presses back
  * should be returned to the page underneath, not sent off it, and a link to
  * one should carry where it was opened from.
@@ -51,9 +51,13 @@ export const LEGACY_PATHS: readonly string[] = [
   "work",
 ];
 
-/** The three overlays that can sit over any page. */
-export type Panel = "resume" | "contact" | "reel";
-const PANELS: Panel[] = ["resume", "contact", "reel"];
+/**
+ * The two overlays that can sit over any page. There was a third, `reel`
+ * (the full Work Reel, flat and full-screen); it was removed on 2026-12-07,
+ * and an old `?panel=reel` link now simply opens the page under it.
+ */
+export type Panel = "resume" | "contact";
+const PANELS: Panel[] = ["resume", "contact"];
 
 export function asPanel(value: string | null | undefined): Panel | null {
   return PANELS.includes(value as Panel) ? (value as Panel) : null;
