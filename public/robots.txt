@@ -3,10 +3,12 @@
 # plainest statement of that, and the next person to need a Disallow finds
 # the file already here.
 #
-# The site is noindex (`robots` in app/layout.tsx), and that is exactly why
-# the crawl stays allowed: a crawler only reads the noindex if it may fetch
-# the page, and the web filters that categorise a site for office networks
-# need to read it too. A Disallow here would make it unknown, not hidden.
+# `robots` in app/layout.tsx says index, follow, and this has to agree: a
+# meta tag that says index while this disallows the crawl means the page is
+# never fetched to read the tag. Keep the crawl open for another reason too:
+# the web filters that decide whether an office network may open the site
+# categorise it by crawling it, and an address nothing can read is one they
+# block as unknown.
 User-agent: *
 Allow: /
 

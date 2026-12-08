@@ -4,20 +4,25 @@ Full-screen, WebGL-driven portfolio site. Next.js 15 (App Router) + React 19 +
 Tailwind 4 + React Three Fiber 9 / Three.js, content from a public Sanity
 dataset. `npm run dev` (defaults to port 3000).
 
-Site is **kept out of search results but never out of reach**: `noindex,
-follow` in `app/layout.tsx`, while `public/robots.txt` allows the whole
-crawl. It was opened to search engines at the launch on 2026-12-02 and
-closed again on 2026-12-08, once a corporate web filter (Fortinet's, on a
-FortiGate block page) refused it on an office laptop. Andy doesn't want to
-be found by searching, but the site does have to open for the people a link
-is sent to. Those two are only compatible this way round: a crawler reads a
-noindex only if it may fetch the page, and the filters that categorise a
-site for office networks crawl it the same way. A Disallow would make the
-site unknown, and unknown is what filters block. Every page inherits the
-layout's `robots`, so a route added later is noindex without anyone saying
-so.
+Site is **open to search engines, every page** (`robots` in
+`app/layout.tsx` and `public/robots.txt`), like any ordinary site. It was
+launched that way on 2026-12-02, made noindex for part of 2026-12-08, and
+put back the same day: Andy wants nothing between the site and anyone
+looking for it. The two have to agree: a meta tag that says index while
+robots.txt disallows the crawl means the page is never fetched to read the
+tag. Every page inherits the layout's `robots`, so a route added later is
+indexable without anyone saying so.
 
-The rest of that day's work was for the same filters:
+**Office web filters.** On 2026-12-08 a corporate network's Fortinet filter
+refused the site with a FortiGate "Web Page Blocked! … belongs to a category
+that is blocked" page, while a phone on the same Wi-Fi opened it. That is
+categorisation, not anything wrong with the site, and it is fixed by a
+re-review request at the vendor (fortiguard.com/webfilter for Fortinet),
+not here. Keep the crawl open for that reason as much as for search: the
+filters categorise a site by crawling it, and an address nothing can read
+is one they block as unknown.
+
+That day's site changes were for the same filters:
 - unknown addresses are real 404s now (see `lib/routes.ts`), where every
   probe a scanner made (`/wp-login.php`, `/.env`) used to get the gallery
   back with a 200;
@@ -25,10 +30,6 @@ The rest of that day's work was for the same filters:
   the page's HTML;
 - `next.config.ts` sends `nosniff`, a referrer policy and `SAMEORIGIN`
   framing on every response.
-
-Categorising the domain is done at the vendors, not here; a block page
-saying the site "belongs to a category that is blocked" is fixed by a
-re-review request at that vendor (fortiguard.com/webfilter for Fortinet).
 
 **One portfolio.** There were two, Experiential and Branding, with a switcher
 between them; they were merged into a single list, now at `/work`, on
@@ -1092,10 +1093,10 @@ swapped:**
   the only place it is set — route metadata sets only a title and a
   canonical — so whatever the layout says is what every URL on the site
   says, including routes added later. It said `noindex, nofollow, nocache`
-  until the launch, `index, follow` from 2026-12-02, and `noindex, follow`
-  from 2026-12-08. Change it there and in `public/robots.txt` together, and
-  verify it in the served HTML rather than assuming. Never answer noindex
-  with a Disallow: see the preamble for why the crawl has to stay open.
+  until the launch and `index, follow` since (bar a few hours on
+  2026-12-08). Change it there and in `public/robots.txt` together, and
+  verify it in the served HTML rather than assuming. Never add a Disallow:
+  see the preamble for why the crawl has to stay open.
 - **Never use `100vh`** for sizing — always `window.innerHeight` via
   `lib/useViewport.ts`. Mobile browser chrome makes `100vh` wrong.
 - **Hooks run unconditionally, before any early return.** This component tree

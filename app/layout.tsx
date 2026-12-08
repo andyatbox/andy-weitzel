@@ -60,21 +60,21 @@ export const metadata: Metadata = {
     apple: "/meta/apple-touch-icon.png",
   },
   manifest: "/meta/site.webmanifest",
-  // Kept out of search results, but never out of reach. Opened to search
-  // engines at the launch on 2026-12-02, then closed again on 2026-12-08:
-  // the site is for people it is sent to, not for people who search.
+  // Open to search engines, every page, like any ordinary site. History:
+  // noindex until the launch on 2026-12-02, indexed from then, and briefly
+  // noindex on 2026-12-08 before Andy put it back: he wants nothing between
+  // the site and anyone looking for it.
   //
-  // public/robots.txt still allows the crawl, and has to. A crawler only
-  // reads this tag if it is let in to fetch the page. The web filters that
-  // decide whether an office network may open the site categorise it the
-  // same way, and an address nothing can read is one they block as unknown.
+  // public/robots.txt allows the whole crawl, and that matters beyond
+  // search. The web filters that decide whether an office network may open
+  // the site categorise it by crawling it, and an address nothing can read
+  // is one they block as unknown.
   //
   // Every page inherits what is set here. Route metadata
-  // (app/[[...path]]/page.tsx) sets only a title and a canonical, and
-  // anything a page leaves unset comes from here — which is why this is
-  // stated rather than left out: whatever it says is what every URL on the
-  // site says, now and for any route added later.
-  robots: { index: false, follow: true },
+  // (app/[[...path]]/page.tsx) sets only a title and a canonical, so
+  // whatever this says is what every URL on the site says, now and for any
+  // route added later.
+  robots: { index: true, follow: true },
 };
 
 export const viewport: Viewport = {
