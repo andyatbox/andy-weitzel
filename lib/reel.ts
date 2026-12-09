@@ -14,11 +14,12 @@
  */
 
 /**
- * Inside the landing's mark (`IntroCube`). 3m17s (196.73s), 1080p59.94, no
- * audio track. The logo film holds its pill for exactly this long, read off
- * the video rather than stated, so a new asset needs nothing else changed.
+ * Inside the landing's mark (`IntroCube`). 3m18s (198.37s), 1080p59.94. The
+ * logo film holds its pill for exactly this long, read off the video rather
+ * than stated, so a new asset needs nothing else changed.
  *
- * Swapped on 2026-12-02; the one before it was 2m57s (6ac0ee1d…). A freshly
+ * Swapped on 2026-12-09; the ones before it were 3m17s (6b0faf10…, from
+ * 2026-12-02) and 2m57s (6ac0ee1d…). A freshly
  * uploaded Gumlet asset serves its top rendition alone for its first hour or
  * so, at a provisional bitrate — that is a partial ladder, not a mis-encode,
  * so give it an hour and re-read the manifest before changing anything to
@@ -26,4 +27,4 @@
  * plays uncapped until the rest land.
  */
 export const REEL_BACKDROP_EMBED =
-  "https://play.gumlet.io/embed/6b0faf101af6301d8902220e";
+  "https://play.gumlet.io/embed/6b18f1f93d279f2e09166c4d";
