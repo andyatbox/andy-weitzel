@@ -509,7 +509,7 @@ shared one before adding a `duration-*`.
   active one swaps in a looping video at 1.5x (`lib/teaserVideo.ts`;
   it ran at 3x until 2026-12, then at 1x) or cycles the
   project's thumbnail then its gallery stills, a hard cut every `SLIDE_MS`
-  (1.6s, shared with the grid's cells; `lib/teaserSlides.ts`), but only while the
+  (1.1s, shared with the grid's cells; `lib/teaserSlides.ts`), but only while the
   gallery is fully at rest. It takes every item in the portfolio plus
   `order`, the indices it should show, in sequence — the strip's order and
   the grid's reading order alike — so the engine counts *slots* in `order`

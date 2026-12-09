@@ -7,8 +7,9 @@ import { overWhite } from "./textures";
 
 // How long each frame holds. No transition — it's a hard cut between stills.
 // Shared with the grid's cells (lib/gridMedia) so a teaser keeps its pace
-// when it moves between the two. It was 800, which read as a flicker.
-export const SLIDE_MS = 1600;
+// when it moves between the two. It was 800, which read as a flicker, then
+// 1600, which dragged; 1100 sits between them (2026-12-09).
+export const SLIDE_MS = 1100;
 
 export interface TeaserSlides {
   /** Current still, or null when the thumbnail should show. */
