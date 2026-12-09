@@ -342,8 +342,8 @@ shared one before adding a `duration-*`.
   `aspect-square` against a stretched height came after it and is worse:
   see the gotchas.
   **Over an open project the pill and its reset fade out entirely**
-  (`pillGone`). On a desktop their slot closes with them — a grid track
-  eased from `1fr` to `0fr`, and the spacer after it to nothing — so the
+  (`pillGone`). On a desktop their slot closes with them — the pill's grid
+  track eased from `1fr` to `0fr`, and the row's left track with it — so the
   lockup, Resume and Contact spread evenly over the room it leaves. On a phone
   their line is kept, since the bar's height is what the page is measured
   from, and the lockup and hamburger drop by half the vacated line
@@ -358,13 +358,24 @@ shared one before adding a `duration-*`.
   displacement before measuring so the pull is to the element's resting
   place rather than to wherever it has crept, and is off for coarse pointers
   and under reduced motion.
-  **The row is four children, not groups** — the lockup, the pill, Resume,
-  Contact — with a growing spacer (`spacer()`, basis 24px) between each,
-  which puts an equal gap between every one of them rather than bunching
-  the links into a block at the right; `quiet` is a fragment, so its two
-  buttons land in the row directly. Equal is measured, not assumed: gap to
-  gap between the visible controls, on the landing, at the work and over an
-  open project. **Work Reel is gone**: it led the links and opened the full
+  **The desktop row is a three-column grid, `1fr auto 1fr`**: the lockup in
+  the left track, the pill in the middle, Resume and Contact in the right.
+  The two equal outer tracks put the **pill on the window's centre line**
+  exactly, whatever the lockup and the links measure, and inside the right
+  track a growing spacer either side of Resume (`spacer()`, basis 24px)
+  centres it between the pill and Contact. Asked for on 2026-12-09; it was
+  four children with an equal gap between each, which put the pill wherever
+  the lockup's width left it. While a tag is on, the reset X is inside the
+  centred column, so the pill and its X are centred together. Over an open
+  project the left track eases to `0fr` with the pill's, which shrinks it to
+  the lockup's own width, so the right track's spacers spread the lockup,
+  Resume and Contact evenly. That depends on the left cell **not** having
+  `min-w-0`: without the grid item's automatic minimum, 0fr collapses the
+  track to nothing and the lockup hangs out over the links. All of it is
+  measured, not assumed: the pill's centre against the window's, and gap to
+  gap either side of Resume, on the landing, at the work, with a tag on and
+  over an open project. `quiet` is a fragment, so its two buttons land in
+  the right track directly. **Work Reel is gone**: it led the links and opened the full
   4m35s reel flat over the page (`ReelOverlay`, `?panel=reel`), and was
   removed with that overlay on 2026-12-07 — the reel is what plays inside
   the landing's mark. The lockup is the first child and

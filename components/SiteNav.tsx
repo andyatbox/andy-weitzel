@@ -619,23 +619,12 @@ export default function SiteNav({
       </Arrive>
     </>
   );
-  // The desktop row's gaps. They were `justify-between`, which keeps a slot
-  // for the pill even once it has gone over an open project and so left a
-  // gap twice the others between the lockup and the first link. Spacers that
-  // grow do the same sharing at rest, and the one after the pill can ease to
-  // nothing with it, so the lockup and the two links spread evenly over the
-  // room it gave up. The basis is the old `gap-x-6`, the least any gap may
-  // be.
-  const spacer = (gone = false) => (
-    <span
-      aria-hidden
-      className="shrink-0"
-      style={{
-        flexGrow: gone ? 0 : 1,
-        flexBasis: gone ? 0 : 24,
-        transition: `flex-grow ${PILL_MS}ms ${PILL_EASE}, flex-basis ${PILL_MS}ms ${PILL_EASE}`,
-      }}
-    />
+  // The right track's gaps, either side of Resume: two spacers that grow
+  // equally, so Resume sits centred between the pill and Contact (and
+  // between the lockup and Contact once the pill has gone over an open
+  // project). The basis is the old `gap-x-6`, the least any gap may be.
+  const spacer = () => (
+    <span aria-hidden className="shrink-0" style={{ flexGrow: 1, flexBasis: 24 }} />
   );
   const quiet = quietAt(linkSize, spacer());
 
@@ -753,28 +742,59 @@ export default function SiteNav({
             </Arrive>
           </div>
         ) : (
-          /* Four children with a growing spacer between each, not groups,
-             so every gap is equal instead of the quiet links bunching into
-             a block at the right. The lockup is the first
-             child and so is flush against the left gutter — which is the one
-             thing here that must not move, since the landing's weather row
-             starts on that same line. `quiet` is a fragment, so its two
-             buttons land in this row directly rather than inside a box of
-             their own.
+          /* Three columns, `1fr auto 1fr`: the lockup in the left one, the
+             pill in the middle, Resume and Contact in the right. Two equal
+             outer tracks are what put the pill on the window's centre line
+             exactly, whatever the lockup and the links measure, and inside
+             the right track a growing spacer either side of Resume centres it
+             between the pill and Contact. The lockup is flush against the
+             left gutter, which is the one thing here that must not move,
+             since the landing's weather row starts on that same line.
+             `quiet` is a fragment, so its two buttons land in the right
+             track directly.
+
+             It used to be four children with an equal gap between each,
+             which put the pill wherever the lockup's width left it. Andy
+             asked for it centred on 2026-12-09.
 
              Over an open project the pill's slot closes as it fades: a grid
              track eased from 1fr to 0fr, which (unlike a width) follows the
              pill's real width, reset X and all, without measuring it. Clipped
-             only while closed, so the pill's lean is never cut at rest. */
+             only while closed, so the pill's lean is never cut at rest. The
+             left track eases to 0fr with it, which shrinks it to the
+             lockup's own width, so the right track's spacers then spread the
+             lockup, Resume and Contact evenly over the room the pill gave
+             up. The reset X sits inside the centred column, so while a tag
+             is on the pill and its X are centred together. */
           <div
             data-navrow
-            className={`flex w-full items-center ${gutter}`}
-            style={{ paddingTop: 20, paddingBottom: 20 }}
+            className={`grid w-full items-center ${gutter}`}
+            style={{
+              paddingTop: 20,
+              paddingBottom: 20,
+              gridTemplateColumns: pillGone ? "0fr auto 1fr" : "1fr auto 1fr",
+              transition: `grid-template-columns ${PILL_MS}ms ${PILL_EASE}`,
+            }}
           >
-            <Arrive on={entered} i={0}>
-              {lockup}
-            </Arrive>
-            {spacer()}
+            {/* The left track's own gap to the pill, matching the 24px
+                spacer the right track opens with, so the two halves stay
+                equal even when the window is too narrow for the lockup to
+                leave any slack. It closes with the pill. */}
+            {/* No `min-w-0` here: the track's 0fr has to stop at the
+                lockup's own width, and that minimum is what a grid item's
+                automatic min-width gives it. With it, 0fr collapsed the
+                track to nothing and the lockup hung out over the links. */}
+            <div
+              className="flex justify-start"
+              style={{
+                paddingRight: pillGone ? 0 : 24,
+                transition: `padding-right ${PILL_MS}ms ${PILL_EASE}`,
+              }}
+            >
+              <Arrive on={entered} i={0}>
+                {lockup}
+              </Arrive>
+            </div>
             <Arrive on={entered} i={1}>
               <div
                 className="grid"
@@ -791,8 +811,10 @@ export default function SiteNav({
                 </div>
               </div>
             </Arrive>
-            {spacer(pillGone)}
-            {quiet}
+            <div className="flex min-w-0 items-center">
+              {spacer()}
+              {quiet}
+            </div>
           </div>
         )}
       </div>
