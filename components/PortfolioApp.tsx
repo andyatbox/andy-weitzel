@@ -20,14 +20,13 @@ import {
 } from "@/lib/routes";
 import { isPageViewWorthy, pageView, reachedWork } from "@/lib/analytics";
 import { ScrollEngine } from "@/lib/ScrollEngine";
-import { GridScroll } from "@/lib/GridScroll";
 import { PageScroll } from "@/lib/PageScroll";
-import { matchesTags, tagsPresent } from "@/lib/tags";
+import { inView, type View } from "@/lib/portfolioMeta";
 import { useViewport } from "@/lib/useViewport";
 import Menu from "./Menu";
 import { railWidth } from "@/lib/rail";
-import Gallery, { columnSlotAt, type GridLabelLayout } from "./Gallery";
-import GridLabels from "./GridLabels";
+import Gallery, { columnSlotAt, type ColumnLabelLayout } from "./Gallery";
+import ColumnLabels from "./ColumnLabels";
 import ProjectModal, { type ActiveProject } from "./project/ProjectModal";
 import InfoModal, { type InfoKind } from "./InfoModal";
 import PsychedelicFX from "./PsychedelicFX";
@@ -69,6 +68,19 @@ const teaserColumn = (width: number, isLandscape: boolean) =>
 const OPEN_MS = 1150;
 const OPEN_EASE = (t: number) =>
   t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+
+// The narrowest window whose navbar is one row. Below it the lockup, the
+// toggle and the two links cannot share a line inside the gutters with the
+// toggle still centred, so the bar stacks and the links go behind the menu.
+const NAV_ROW_MIN = 880;
+
+// Switching between All Work, Brands and Experiential: the teasers and the
+// list fade out over the first, change while nobody can see them, and fade
+// back over the second. Not a reflow in place, because the strip closes up
+// around whatever leaves it, and teasers crossing each other on the way sum
+// past white (they are additive).
+const VIEW_OUT_MS = 320;
+const VIEW_IN_MS = 620;
 
 // The reel inside the mark is woken a little before the work arrives and the
 // landing's own reel is left running until it has, so neither stream starts
@@ -137,12 +149,14 @@ export default function PortfolioApp({
       ? initialPanel
       : null,
   );
-  // The filter view: the rail trades the brand block for the tag row and the
-  // strip of teasers becomes a grid. Deliberately not in the address — it is
-  // a way of looking at a portfolio, not a place, and a link to it would be
-  // a link to a page of someone else's choices.
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const [selectedTags, setSelectedTags] = useState<string[]>([]);
+  // Which part of the work is showing: all of it, or one category. Two values,
+  // because the toggle answers the press at once while the teasers change only
+  // once they have faded out (see VIEW_OUT_MS); the two differ for exactly
+  // that long. Deliberately not in the address: it is a way of looking at the
+  // work, not a place.
+  const [view, setView] = useState<View>("all");
+  const [shownView, setShownView] = useState<View>("all");
+  const swapping = view !== shownView;
   // The gallery's WebGL canvas, sampled by the post-process distortion.
   const [galleryCanvas, setGalleryCanvas] = useState<HTMLCanvasElement | null>(
     null,
@@ -201,18 +215,8 @@ export default function PortfolioApp({
   const engineRef = useRef<ScrollEngine | null>(null);
   if (!engineRef.current) engineRef.current = new ScrollEngine();
   const engine = engineRef.current;
-  // The grid's own scroll, kept apart from the engine so the strip is exactly
-  // where it was when the filters close. See lib/GridScroll.
-  const gridScrollRef = useRef<GridScroll | null>(null);
-  if (!gridScrollRef.current) gridScrollRef.current = new GridScroll();
-  const gridScroll = gridScrollRef.current;
-  // Read by the window-level pointer handlers, which are subscribed once and
-  // must not be torn down and rebuilt every time the filters open.
-  const gridOpenRef = useRef(false);
-  // Filled in by the gallery: viewport coords to a slot in the grid.
-  const hitRef = useRef<((x: number, y: number) => number | null) | null>(null);
-  // And where to draw each project's name under its cell.
-  const labelRef = useRef<GridLabelLayout | null>(null);
+  // Where to draw each project's name in the open project's column.
+  const labelRef = useRef<ColumnLabelLayout | null>(null);
   const galleryRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const projRef = useRef<HTMLDivElement>(null);
@@ -229,19 +233,17 @@ export default function PortfolioApp({
   });
   const anim = animRef.current;
 
-  // Everything in the portfolio, and the part of it the tags let through.
-  // The filtered list is what the whole app counts in — the engine's slots,
-  // the menu's rows, prev/next, the bottom strip — while the gallery keeps
-  // the full one, because a teaser that has just been filtered out still has
-  // to be on screen long enough to fade.
+  // Everything in the portfolio, and the part of it the toggle is showing.
+  // The shown list is what the whole app counts in — the engine's slots, the
+  // menu's rows, prev/next, the teaser column — while the gallery keeps the
+  // full one, so switching back never reloads a texture.
   const everything = useMemo(() => allItems ?? [], [allItems]);
-  const filterTags = useMemo(() => tagsPresent(everything), [everything]);
   const order = useMemo(
     () =>
       everything
         .map((_, i) => i)
-        .filter((i) => matchesTags(everything[i], selectedTags)),
-    [everything, selectedTags],
+        .filter((i) => inView(everything[i], shownView)),
+    [everything, shownView],
   );
   const items = useMemo(
     () => order.map((i) => everything[i]),
@@ -252,8 +254,13 @@ export default function PortfolioApp({
   // listeners every render and drop in-progress pointer state).
   const itemsRef = useRef(items);
   itemsRef.current = items;
+  const everythingRef = useRef(everything);
+  everythingRef.current = everything;
+  // A project the address asked for that the toggle was hiding, waiting for
+  // the whole portfolio to be back on screen (see openSlug).
+  const pendingSlugRef = useRef<string | null>(null);
   // Which project the strip is sitting on, by id rather than by index, so a
-  // filter change can put it back on the same work instead of on whatever
+  // change of view can put it back on the same work instead of on whatever
   // has inherited its number.
   const activeIdRef = useRef<string | null>(null);
   const activeProjectRef = useRef(activeProject);
@@ -287,7 +294,7 @@ export default function PortfolioApp({
   /** A route's title, with the project's real one if the dataset is in. */
   const titleFor = useCallback((route: Route) => {
     const item = route.slug
-      ? itemsRef.current.find((it) => it.slug === route.slug)
+      ? everythingRef.current.find((it) => it.slug === route.slug)
       : null;
     return routeTitle(route, item?.title);
   }, []);
@@ -338,6 +345,10 @@ export default function PortfolioApp({
     // is an event instead of a page view — see lib/analytics.
     go({ slug: null });
     landingArmedRef.current = false;
+    // Every arrival starts at All Work. Outright rather than faded: the work
+    // is still a whole window below.
+    setView("all");
+    setShownView("all");
     // The pill was under the cursor and is about to ride away from it.
     setNavHover(false);
     page.end();
@@ -355,86 +366,40 @@ export default function PortfolioApp({
       setOpened(false);
     }
     go({ slug: null, panel: null });
-    gridOpenRef.current = false;
-    setFiltersOpen(false);
-    setSelectedTags([]);
     setNavHover(false);
     page.home();
     wakePage();
   }, [go, page, wakePage]);
 
-  // --- the filter view ----------------------------------------------------
-  const closeFilters = useCallback(() => {
-    gridOpenRef.current = false;
-    setFiltersOpen(false);
-  }, []);
-  const openFilters = useCallback(() => {
-    if (openedRef.current || !atWorkRef.current) return;
-    // Whatever the pointer was over when the rail slid away, it is not over
-    // it now — and a latched hover would leave the warp running over the
-    // grid for as long as the cursor sat still.
+  // --- the toggle ---------------------------------------------------------
+  const selectView = useCallback((next: View) => {
+    if (openedRef.current) return;
+    // The cursor is still on the toggle, and the warp it set off would go on
+    // covering the very teasers that were just asked for.
     setNavHover(false);
-    gridScroll.reset();
-    gridOpenRef.current = true;
-    setFiltersOpen(true);
-  }, [gridScroll]);
-  const toggleTag = useCallback((tag: string) => {
-    setSelectedTags((prev) =>
-      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag],
-    );
+    setView(next);
   }, []);
-  const resetTags = useCallback(() => setSelectedTags([]), []);
 
-  // Re-anchor the strip whenever the tags change what it shows. The engine
-  // counts slots, so a filter that removes three items ahead of the current
-  // one would otherwise leave it pointing at a different project — and
-  // possibly past the end. Invisible while the grid is up, which is the only
-  // time it can happen, and it decides where closing the panel lands.
-  //
-  // Keyed on the tags rather than on the list, and skipped on the first run:
-  // the list also changes when the dataset arrives and when the portfolio
-  // does, and an address that named a project has already put the strip on
-  // it by then — anchoring again would take it straight back to the first.
-  const tagKey = selectedTags.join("|");
-  const anchoredFor = useRef<string | null>(null);
+  // Once the old set has faded out, show the new one.
   useEffect(() => {
-    const first = anchoredFor.current === null;
-    anchoredFor.current = tagKey;
-    if (first) return;
-    const list = itemsRef.current;
-    const id = activeIdRef.current;
-    const slot = id ? list.findIndex((it) => it.id === id) : -1;
-    engine.jumpToIndex(slot >= 0 ? slot : 0);
-    if (slot < 0) activeIdRef.current = list[0]?.id ?? null;
-    gridScroll.reset();
-  }, [tagKey, engine, gridScroll]);
+    if (view === shownView) return;
+    const t = setTimeout(() => setShownView(view), VIEW_OUT_MS);
+    return () => clearTimeout(t);
+  }, [view, shownView]);
 
-  // The title layer exists while there is something for it to name — the
-  // grid's cells, or the teasers in an open project's column — so its frame
-  // loop isn't running the rest of the time. It has to outlive either close
-  // by the length of that move, or the names would vanish before the teasers
-  // they belong to have left.
-  const [gridMounted, setGridMounted] = useState(false);
+  // The title layer exists while a project is open and there is a column for
+  // it to name, so its frame loop isn't running the rest of the time. It has
+  // to outlive the close by the length of that move, or the names would
+  // vanish before the teasers they belong to have left.
+  const [labelsMounted, setLabelsMounted] = useState(false);
   useEffect(() => {
-    if (filtersOpen || opened) {
-      setGridMounted(true);
+    if (opened) {
+      setLabelsMounted(true);
       return;
     }
-    const t = setTimeout(() => setGridMounted(false), 1400);
+    const t = setTimeout(() => setLabelsMounted(false), 1400);
     return () => clearTimeout(t);
-  }, [filtersOpen, opened]);
-
-  // Escape leaves the filter view. The close X is at the end of the tag row
-  // and a long enough list puts it below the fold on a phone, so the panel
-  // has to have a way out that cannot scroll away.
-  useEffect(() => {
-    if (!filtersOpen) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeFilters();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [filtersOpen, closeFilters]);
+  }, [opened]);
 
   const selectItem = useCallback(
     (index: number) => {
@@ -461,20 +426,6 @@ export default function PortfolioApp({
     setOpened(true);
     go({ slug: item.slug });
   }, [engine, go]);
-
-  // A tap on a grid cell. Be on that teaser first, then drop the grid and
-  // open it: the morph out and the project's own growth run on the same
-  // frames, so the cell appears to fly out of the grid and fill the window.
-  const openFromGrid = useCallback(
-    (slot: number) => {
-      if (!itemsRef.current[slot]) return;
-      engine.jumpToIndex(slot);
-      gridOpenRef.current = false;
-      setFiltersOpen(false);
-      openProject();
-    },
-    [engine, openProject],
-  );
 
   const closeProject = useCallback(() => {
     openedRef.current = false;
@@ -531,6 +482,18 @@ export default function PortfolioApp({
   const openSlug = useCallback(
     (slug: string, opts?: { jump?: boolean }) => {
       const index = itemsRef.current.findIndex((it) => it.slug === slug);
+      if (
+        index < 0 &&
+        everythingRef.current.some((it) => it.slug === slug)
+      ) {
+        // Real, but the toggle is showing the other category: back or forward
+        // has asked for something opened before the last press. Show all of it
+        // and open the project once the list has it (see the effect below).
+        pendingSlugRef.current = slug;
+        setView("all");
+        setShownView("all");
+        return;
+      }
       if (index < 0) {
         // Nothing carries that slug. Show the portfolio and say so in the
         // address bar, rather than hold an empty sheet open on a dead link. Forced, because correcting a bad address is the one
@@ -557,6 +520,35 @@ export default function PortfolioApp({
     },
     [engine, go],
   );
+
+  // Re-anchor the strip whenever the toggle changes what it shows. The engine
+  // counts slots, so a set that loses three items ahead of the current one
+  // would otherwise leave it pointing at a different project, and possibly
+  // past the end. It stays on the same project if that is still shown, and
+  // goes to the first one if not. Runs while the teasers are faded out.
+  //
+  // Skipped on the first run: an address that named a project puts the strip
+  // on it itself.
+  const anchoredFor = useRef<View | null>(null);
+  useEffect(() => {
+    const first = anchoredFor.current === null;
+    const same = anchoredFor.current === shownView;
+    anchoredFor.current = shownView;
+    if (first || same) return;
+    const pending = pendingSlugRef.current;
+    pendingSlugRef.current = null;
+    if (pending) {
+      openSlug(pending, { jump: true });
+      return;
+    }
+    const list = itemsRef.current;
+    const id = activeIdRef.current;
+    const slot = id ? list.findIndex((it) => it.id === id) : -1;
+    engine.jumpToIndex(Math.max(0, slot));
+    if (slot < 0) activeIdRef.current = list[0]?.id ?? null;
+    // The teaser under a parked cursor has changed without its slot moving.
+    repaintTip.current?.();
+  }, [shownView, engine, openSlug]);
 
   /**
    * Drive the app to match an address. Only the back and forward buttons come
@@ -644,8 +636,7 @@ export default function PortfolioApp({
     const overGallery = (t: EventTarget | null) =>
       !!galleryRef.current && galleryRef.current.contains(t as Node);
 
-    // One wheel, two places it can go: the grid, while the filters are up,
-    // or the gallery's own strip. An open project takes neither — the sheet
+    // At the work the wheel is the gallery's strip. An open project's sheet
     // scrolls itself.
     //
     // Never the page as a scroll. A wheel on the landing used to move the page
@@ -658,11 +649,6 @@ export default function PortfolioApp({
     // arms it again until the page is back at rest on the landing.
     const onWheel = (e: WheelEvent) => {
       if (infoOpenRef.current) return;
-      // The window swallows wheels to drive the gallery, so the one place on
-      // the page with a scrollbar of its own — the tag list, when there are
-      // more tags than the rail is tall — has to be let through.
-      if ((e.target as Element | null)?.closest?.("[data-filter-scroll]"))
-        return;
       const delta =
         e.deltaMode === 1
           ? e.deltaY * 16
@@ -704,8 +690,7 @@ export default function PortfolioApp({
         return;
       }
       e.preventDefault();
-      if (gridOpenRef.current) gridScroll.input(delta);
-      else engine.input(delta);
+      engine.input(delta);
     };
 
     const onPointerDown = (e: PointerEvent) => {
@@ -716,11 +701,6 @@ export default function PortfolioApp({
       // With a project open only the teaser column takes a drag; the sheet
       // beside it scrolls natively.
       if (openedRef.current && !overGallery(e.target)) return;
-      // A drag inside the tag list is that list's own scroll, not the
-      // gallery's — otherwise flicking through the tags takes the grid with
-      // it, which on touch is the only way to reach the ones further down.
-      if ((e.target as Element | null)?.closest?.("[data-filter-scroll]"))
-        return;
       active = true;
       dragging = false;
       axis = "y";
@@ -745,17 +725,13 @@ export default function PortfolioApp({
         dragging = true;
         // Lock to the dominant axis on touch; non-touch is always vertical.
         axis = isTouch && Math.abs(totalX) > Math.abs(totalY) ? "x" : "y";
-        // The engine is only told a gesture is in hand when the gesture is
-        // actually its own: held with no release to balance it, it would
-        // still be waiting the next time the strip is scrolled.
-        if (!gridOpenRef.current) engine.setInputHeld(true);
+        engine.setInputHeld(true);
         document.body.style.cursor = "grabbing";
         document.body.classList.add("cursor-drag");
       }
       // Drag up (y) or swipe left (x) advances; the strip follows the finger.
       const d = axis === "x" ? lastX - e.clientX : lastY - e.clientY;
-      if (gridOpenRef.current) gridScroll.input(d * DRAG_MULTIPLIER);
-      else engine.target += d * DRAG_MULTIPLIER;
+      engine.target += d * DRAG_MULTIPLIER;
       const now = performance.now();
       const dt = Math.max(1, now - lastTime);
       flingVelocity = (d / dt) * 16.7;
@@ -769,10 +745,8 @@ export default function PortfolioApp({
       active = false;
       if (dragging) {
         dragging = false;
-        // Land in one motion, carrying the fling's momentum. The grid has
-        // nothing to land on, so its fling is simply distance.
-        if (gridOpenRef.current) gridScroll.release(flingVelocity);
-        else engine.release(flingVelocity * FLING_MULTIPLIER);
+        // Land in one motion, carrying the fling's momentum.
+        engine.release(flingVelocity * FLING_MULTIPLIER);
         document.body.style.cursor = "";
         document.body.classList.remove("cursor-drag");
       } else if (allowOpen && downOnGallery && atWorkRef.current) {
@@ -781,8 +755,7 @@ export default function PortfolioApp({
           // tap means the one under the finger rather than the one in the
           // middle. The strip is evenly pitched, so this is arithmetic
           // (see columnSlotAt for the two conversions it needs) rather than
-          // a hit test — unlike the grid below, where the cells are bent and
-          // swirled and the question is which cell.
+          // a hit test.
           const box = galleryRef.current?.getBoundingClientRect();
           const sp = engine.spacing;
           const list = itemsRef.current;
@@ -796,10 +769,6 @@ export default function PortfolioApp({
                 : ((raw % n) + n) % n,
             );
           }
-        } else if (gridOpenRef.current) {
-          // In the grid a tap means the cell under it, not the centre one.
-          const slot = hitRef.current?.(lastX, lastY);
-          if (slot != null) openFromGrid(slot);
         } else {
           openProject();
         }
@@ -848,11 +817,9 @@ export default function PortfolioApp({
     };
   }, [
     engine,
-    gridScroll,
     page,
     wakePage,
     openProject,
-    openFromGrid,
     goToProject,
     goToWork,
     isTouch,
@@ -907,10 +874,7 @@ export default function PortfolioApp({
       !overGallery ||
       openedRef.current ||
       infoOpenRef.current ||
-      !atWorkRef.current ||
-      // The grid has no one active teaser, so a pill naming one would name
-      // the wrong project wherever the cursor happened to be.
-      gridOpenRef.current;
+      !atWorkRef.current;
 
     const paint = () => {
       if (suppressed()) {
@@ -922,7 +886,7 @@ export default function PortfolioApp({
         hide();
         return;
       }
-      // Compare the rendered string, so a filter change that happens to land
+      // Compare the rendered string, so a change of view that happens to land
       // on the same index is caught too.
       const label = `View ${item.title} Project`;
       if (tip.textContent !== label) tip.textContent = label;
@@ -1281,12 +1245,8 @@ export default function PortfolioApp({
               engine={engine}
               onSelectItem={selectItem}
               onStepItem={stepItem}
-              filtersOpen={filtersOpen}
-              filterTags={filterTags}
-              selectedTags={selectedTags}
-              onCloseFilters={closeFilters}
-              onToggleTag={toggleTag}
-              onResetTags={resetTags}
+              swapping={swapping}
+              fadeMs={swapping ? VIEW_OUT_MS : VIEW_IN_MS}
             />
           </div>
 
@@ -1297,7 +1257,15 @@ export default function PortfolioApp({
             ref={galleryRef}
             className="absolute z-10 touch-none overflow-hidden bg-[#F8F8F8]"
           >
-            <div className="h-full w-full">
+            {/* Faded across a change of view, over the box's own backing, so
+                what is seen between the two sets is the plain field. */}
+            <div
+              className="h-full w-full"
+              style={{
+                opacity: swapping ? 0 : 1,
+                transition: `opacity ${swapping ? VIEW_OUT_MS : VIEW_IN_MS}ms ease`,
+              }}
+            >
               <Gallery
                 items={everything}
                 order={order}
@@ -1313,13 +1281,9 @@ export default function PortfolioApp({
                     : -1
                 }
                 anim={anim}
-                // Dormant while the work is still off the bottom of the window
-                // and in the grid — a page of cells has no one active teaser,
-                // and nothing should stream while nothing is looking at it.
-                visible={workNear && !filtersOpen}
-                gridOpen={filtersOpen}
-                gridScroll={gridScroll}
-                hitRef={hitRef}
+                // Dormant while the work is still off the bottom of the
+                // window: nothing should stream while nothing is looking.
+                visible={workNear}
                 labelRef={labelRef}
                 onIndexChange={(slot) => {
                   activeIdRef.current = itemsRef.current[slot]?.id ?? null;
@@ -1335,11 +1299,13 @@ export default function PortfolioApp({
               their modal is open; only runs its shader loop while active. */}
             <PsychedelicFX active={halftone} source={galleryCanvas} />
 
-            {/* The project names: under the grid's cells, and under the
-              teasers in an open project's column. DOM over the canvas,
+            {/* The project names, under the teasers in an open project's
+              column. DOM over the canvas,
               positioned from the scene. Last inside the gallery box, so it
               paints over both the teasers and the post-process. */}
-            {gridMounted && <GridLabels items={everything} layout={labelRef} />}
+            {labelsMounted && (
+              <ColumnLabels items={everything} layout={labelRef} />
+            )}
           </div>
         </div>
       </div>
@@ -1472,18 +1438,11 @@ export default function PortfolioApp({
         gutter="px-12 sm:px-20 md:px-24"
         width={width}
         height={height}
-        isPhone={width < 640}
+        isPhone={width < NAV_ROW_MIN}
         onHeight={setNavH}
-        totalCount={everything.length}
-        shownCount={items.length}
-        filtered={selectedTags.length > 0}
-        // Inert inside an open project: the filters take the project list's
-        // place, and there is no list on screen to take. Whatever is already
-        // applied still applies — the teaser column honours it.
-        filtersEnabled={atWork && !opened}
+        view={view}
+        onSelectView={selectView}
         projectOpen={opened}
-        onOpenFilters={openFilters}
-        onResetTags={resetTags}
         // The pill on the landing is the site's one way down on to the work.
         onEnterWork={goToWork}
         onOpenInfo={openInfo}

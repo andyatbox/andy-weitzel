@@ -20,13 +20,6 @@ export interface PortfolioItem {
   /** The thumbnail then the gallery stills, cycled on the teaser when there's no video. */
   slides?: string[];
   /**
-   * The same stills at cell size and only the first few, for the filter
-   * grid. A separate run rather than a reuse: a dozen cells each holding a
-   * project's full twenty stills at 1280 wide is a hundred megabytes of
-   * texture for pictures a third of the canvas across.
-   */
-  gridSlides?: string[];
-  /**
    * Only for a project with an empty gallery slider whose ticked column media
    * mixes videos and images: the teaser plays each segment in turn — a video
    * once through, a run of images once round — and then loops back to the
@@ -34,8 +27,8 @@ export interface PortfolioItem {
    * `slides` alone, which loop on their own.
    */
   sequence?: TeaserSegment[];
-  /** Tag slugs from the CMS; the words for them live in lib/tags. */
-  tags?: string[];
+  /** The studio's category, which the navbar's toggle shows the work by. */
+  category: string;
 }
 
 /** One stretch of a teaser's sequence: a video, or a run of stills. */
@@ -63,7 +56,6 @@ interface RawProject {
   /** Whether the gallery holds anything at all, a video included. */
   hasGallery?: boolean;
   columnMedia?: RawColumnMedia[];
-  tags?: string[];
 }
 
 /** A column group's media, per column, with what each column is set to. */
@@ -109,12 +101,6 @@ function teaserMedia(groups: RawColumnMedia[] | undefined): RawMedia[] {
   });
 }
 
-// What the filter grid's cells cycle: the opening few stills, at about the
-// size a cell is actually drawn. Deep enough to read as a slideshow, small
-// enough that a screenful of cells holding their own is a few megabytes.
-const GRID_STILLS = 4;
-const GRID_STILL_WIDTH = 480;
-
 /**
  * Every still in gallery order, with each `imagesSlide` group opened out into
  * its own frames, so a project whose gallery is one multi-image upload cycles
@@ -134,7 +120,7 @@ function stillsFrom(slides: RawStill[] | undefined): RawImage[] {
 // gallery is empty takes its teaser from the column media ticked for it
 // instead (`columnMedia`, see `teaserMedia`).
 const LIST_QUERY = `*[_type == "project" && defined(thumbnail)] | order(orderRank) {
-  _id, title, "slug": slug.current, category, tags, thumbnail,
+  _id, title, "slug": slug.current, category, thumbnail,
   "video": gallery[_type == "videoSlide"][0].videoUrl,
   "slides": gallery[_type == "image" || _type == "imagesSlide"]{ ..., images[] },
   "hasGallery": count(gallery) > 0,
@@ -189,8 +175,7 @@ export function usePortfolioItems(): PortfolioItem[] | null {
         // Column media of both kinds: the teaser plays them as a sequence,
         // each video once and each run of consecutive stills once round,
         // thumbnail first. Not for a gallery, whose video has always stood in
-        // for its stills rather than taking turns with them — and whose
-        // stills are still what a touch device's grid cell cycles.
+        // for its stills rather than taking turns with them.
         let sequence: TeaserSegment[] | undefined;
         if (!row.hasGallery && images.length && videos.length) {
           sequence = [{ slides: [big(row.thumbnail)] }];
@@ -205,11 +190,10 @@ export function usePortfolioItems(): PortfolioItem[] | null {
           id: row._id,
           title: row.title,
           slug: row.slug,
-          // A sequence carries its own videos; `video` is then only the grid's,
-          // which plays a project's first video rather than the sequence.
+          // Ignored while there is a sequence, which carries its own.
           video: videos[0],
           sequence,
-          tags: row.tags,
+          category: row.category,
           // Same 16:9 crop as the thumbnail, so cycling between them never
           // shifts the framing.
           // Same 16:9 crop as the thumbnail so cycling never shifts framing,
@@ -218,16 +202,6 @@ export function usePortfolioItems(): PortfolioItem[] | null {
           // the cap the teaser video already renders at, on a plane that is at
           // most window-sized.
           slides: frames.map(big),
-          gridSlides: frames
-            .slice(0, GRID_STILLS)
-            .map((img) =>
-              urlFor(img)
-                .width(GRID_STILL_WIDTH)
-                .height(Math.round((GRID_STILL_WIDTH * 9) / 16))
-                .fit("crop")
-                .auto("format")
-                .url(),
-            ),
           // Force a 16:9 crop (respecting the hotspot) so the WebGL cover logic
           // and procedural fallback stay consistent.
           image: urlFor(row.thumbnail)

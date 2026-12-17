@@ -9,11 +9,10 @@
  * importing from the one place.
  *
  * There used to be two of these, Experiential and Branding, with a switcher
- * between them. They are one list now: the split asked a visitor to choose a
- * category before seeing any work, and the tag filter answers that question
- * better — it is built from what the projects actually carry rather than from
- * two buckets they were sorted into years ago. The old shape is at the git
- * tag `pre-single-portfolio`.
+ * between them. They are one list now, because the split asked a visitor to
+ * choose a category before seeing any work. The same two categories are back
+ * as views *of* the list (VIEWS, below), with all of it shown first. The old
+ * shape is at the git tag `pre-single-portfolio`.
  */
 
 export const PORTFOLIO_LABEL = "Portfolio";
@@ -31,4 +30,21 @@ export const CATEGORIES: readonly string[] = ["immersive-ux", "branding-print"];
 
 export function inPortfolio(category: string | undefined): boolean {
   return !!category && CATEGORIES.includes(category);
+}
+
+/**
+ * The navbar's toggle over the work: everything, or one category of it. The
+ * labels are the site's own words for what the studio calls Branding & Print
+ * and Interactive Experiences.
+ */
+export type View = "all" | "branding-print" | "immersive-ux";
+
+export const VIEWS: readonly { value: View; label: string }[] = [
+  { value: "all", label: "All Work" },
+  { value: "branding-print", label: "Brands" },
+  { value: "immersive-ux", label: "Experiential" },
+];
+
+export function inView(item: { category: string }, view: View): boolean {
+  return view === "all" || item.category === view;
 }

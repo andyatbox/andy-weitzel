@@ -8,7 +8,7 @@
 
   /* Every bare `transition-*` utility, slowed and eased. Tailwind's own
      default is 150ms linear-ish, which on this site read as a snap: a hover
-     that inverts a pill, a link that dims, the filter row's colours. One
+     that inverts a pill, a link that dims. One
      number here rather than a `duration-*` on sixty elements, so the site
      moves at one pace and a utility written without a duration is already
      the right one. Anything that has to be immediate — the custom cursor's

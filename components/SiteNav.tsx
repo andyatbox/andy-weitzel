@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { NAV_AT, STEP_MS, rise } from "@/lib/entrance";
 import { useMagnetic } from "@/lib/magnetic";
+import { VIEWS, type View } from "@/lib/portfolioMeta";
 import LogoMark from "./LogoMark";
 import NameWheel from "./NameWheel";
 
@@ -26,18 +27,18 @@ import NameWheel from "./NameWheel";
  *
  * **The pill is the site's one journey.** On the landing it reads Portfolio
  * and is the only way down on to the work: the page answers no wheel and no
- * drag, so this is it. At the work the same pill becomes the tag filter and
- * carries the count, because the thing in that position is always "what you
- * are looking at" — somewhere to go while you are above the work, and what is
- * showing once you are in it. One control rather than two that swap, so the
- * stroke around it never blinks and the row never re-flows from nothing.
+ * drag, so this is it. At the work the same stroke opens out into a three-way
+ * toggle, All Work / Brands / Experiential, because the thing in that position
+ * is always "what you are looking at": somewhere to go while you are above the
+ * work, and which part of it is showing once you are in it. One control rather
+ * than two that swap, so the stroke around it never blinks.
  *
- * Its width is **measured**, not left to the box. The two labels are
- * different lengths, and an element with `width: auto` cannot transition
- * between them — it jumps, and takes the three links beside it with it. So
- * both labels are laid out hidden, their widths read back, and the pill is
- * given the one it needs as a number it can ease to. The flex row re-solves
- * every frame of that, which is what makes the links glide rather than hop.
+ * Its width is **measured**, not left to the box. An element with
+ * `width: auto` cannot transition between two contents — it jumps, and takes
+ * the links beside it with it. So both are laid out at their natural size,
+ * read back, and the pill is given the one it needs as a number it can ease
+ * to. The row re-solves every frame of that, which is what makes the links
+ * glide rather than hop.
  */
 
 /** The air the role word keeps from the phone menu's bars when the lockup
@@ -57,6 +58,12 @@ const LOGO_ASPECT = 250 / 128.4459;
 /** The pill's own change of mind: slow, because it is also the row's reflow. */
 const PILL_MS = 900;
 const PILL_EASE = "cubic-bezier(0.65, 0, 0.2, 1)";
+/** The toggle's black thumb: how far inside the stroke it sits, in px, and how
+ *  long it takes to slide from one option to the next. */
+const THUMB_INSET = 4;
+const THUMB_MS = 650;
+/** Each option's own room either side of its word. */
+const OPTION_PAD = "0.95em";
 /** The phone's gap between the lockup's line and the pill's, in px. */
 const PILL_GAP = 12;
 
@@ -146,7 +153,7 @@ export interface SiteNavProps {
   /** The gutters the landing's rows use, so all three line up. */
   gutter: string;
   width: number;
-  /** A phone held upright: the quiet links collapse behind a hamburger, and
+  /** A narrow window: the quiet links collapse behind a hamburger, and
    *  the pill takes a line of its own under the row. */
   isPhone: boolean;
   /** The window's height — never `100vh`, which mobile chrome makes wrong.
@@ -156,19 +163,11 @@ export interface SiteNavProps {
   /** Measured back out, because the page's travel is defined by it. */
   onHeight: (h: number) => void;
 
-  /** The whole portfolio, and how much of it the tags let through. */
-  totalCount: number;
-  shownCount: number;
-  /** True while any tag is on. */
-  filtered: boolean;
-  /** False inside an open project: there is no list for the panel to take. */
-  filtersEnabled: boolean;
-  /** A project is open: the pill and its reset leave the bar altogether. */
+  /** Which part of the work the toggle has on. */
+  view: View;
+  onSelectView: (view: View) => void;
+  /** A project is open: the pill leaves the bar altogether. */
   projectOpen: boolean;
-  onOpenFilters: () => void;
-  /** Clear every tag — the X beside the pill, which is only there to be
-   *  pressed when there is something to clear. */
-  onResetTags: () => void;
 
   /** The pill, on the landing: down on to the work. */
   onEnterWork: () => void;
@@ -190,13 +189,9 @@ export default function SiteNav({
   isPhone,
   height,
   onHeight,
-  totalCount,
-  shownCount,
-  filtered,
-  filtersEnabled,
+  view,
+  onSelectView,
   projectOpen,
-  onOpenFilters,
-  onResetTags,
   onEnterWork,
   onOpenInfo,
   onHome,
@@ -208,7 +203,7 @@ export default function SiteNav({
   // directly rather than through a wrapper, because it already owns its own
   // markup and its measured width; the two quiet links go through
   // `MagneticLink` below, which is the same hook with a button around it.
-  const pillRef = useRef<HTMLButtonElement>(null);
+  const pillRef = useRef<HTMLDivElement>(null);
   useMagnetic(pillRef);
 
   // How much wider "Creative Director" is than "Andy Weitzel", measured by
@@ -327,76 +322,58 @@ export default function SiteNav({
   const link =
     "shrink-0 whitespace-nowrap font-medium text-black transition-opacity duration-500 hover:opacity-50 disabled:pointer-events-none disabled:opacity-30";
 
-  // The count says what is on screen, not how many tags are on: two tags and
-  // six can leave the same grid, so the number of tags counts the wrong
-  // thing. Unfiltered it is the whole portfolio and says so.
-  const workLabel = filtered
-    ? `Tags / ${shownCount} shown`
-    : `Tags / ${totalCount} shown`;
-
-  // ---- the pill's two widths ---------------------------------------------
+  // ---- the pill's two widths, and where the thumb goes --------------------
   //
-  // Both labels are rendered hidden, at the real type size, and read back.
-  // Measured rather than estimated from the character count: the display face
-  // is proportional, the count changes as tags are touched, and the whole
-  // point of having a number is that the pill can ease to it.
-  const homeMeasureRef = useRef<HTMLSpanElement>(null);
-  const workMeasureRef = useRef<HTMLSpanElement>(null);
-  const [pillW, setPillW] = useState({ home: 0, work: 0 });
-  const measurePill = useCallback(() => {
-    const a = homeMeasureRef.current;
-    const b = workMeasureRef.current;
-    if (!a || !b) return;
-    const home = Math.ceil(a.getBoundingClientRect().width);
-    const work = Math.ceil(b.getBoundingClientRect().width);
-    setPillW((was) =>
-      was.home === home && was.work === work ? was : { home, work },
-    );
-  }, []);
-  useEffect(() => {
-    measurePill();
-    const ro = new ResizeObserver(measurePill);
-    if (homeMeasureRef.current) ro.observe(homeMeasureRef.current);
-    if (workMeasureRef.current) ro.observe(workMeasureRef.current);
-    // The first pass measures Helvetica; the display face is wider.
-    void document.fonts?.ready.then(measurePill);
-    return () => ro.disconnect();
-  }, [measurePill, workLabel, linkSize, width]);
-
-  const measuredPill = stuck ? pillW.work : pillW.home;
-
-  // The pill's height, measured, because the reset X beside it is a circle
-  // of exactly that size and there is no way to say so in CSS.
-  //
-  // `aspect-square` against a stretched height is circular in a flex row:
-  // widths are resolved before `stretch` gives the item its height, so the
-  // ratio has nothing to work from and the box comes out zero wide. It
-  // measured square on the button itself and was clipped away to nothing by
-  // its own wrapper, which is a shape of bug worth remembering — the
-  // computed style was "correct" and the control was invisible.
-  //
-  // So it is read off the pill, the way the pill's own width is. Stated
-  // arithmetic would mean repeating the line box, both paddings and the
-  // stroke this one does not have, and being a pixel out the moment any of
-  // them moves.
+  // All read off the real thing rather than off hidden copies: both contents
+  // are always laid out at their natural size inside the pill, whichever is
+  // showing, and the toggle is out of flow so the pill's current width never
+  // squeezes it. Layout offsets rather than rects, because the pill leans
+  // toward the cursor and a rect would carry that.
+  const homeRef = useRef<HTMLSpanElement>(null);
+  const toggleRef = useRef<HTMLDivElement>(null);
+  const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const [sizes, setSizes] = useState<{
+    home: number;
+    work: number;
+    /** Each option's left edge and width inside the toggle. */
+    options: { x: number; w: number }[];
+  }>({ home: 0, work: 0, options: [] });
+  // The pill's height, which a phone's bar needs to centre itself without it.
   const [pillH, setPillH] = useState(0);
   useEffect(() => {
-    const el = pillRef.current;
-    if (!el) return;
+    const home = homeRef.current;
+    const toggle = toggleRef.current;
+    const box = pillRef.current;
+    if (!home || !toggle || !box) return;
     const measure = () => {
-      const h = Math.round(el.getBoundingClientRect().height);
-      setPillH((was) => (was === h ? was : h));
+      const next = {
+        home: Math.ceil(home.offsetWidth),
+        work: Math.ceil(toggle.offsetWidth),
+        options: optionRefs.current.map((el) => ({
+          x: el?.offsetLeft ?? 0,
+          w: el?.offsetWidth ?? 0,
+        })),
+      };
+      setSizes((was) =>
+        JSON.stringify(was) === JSON.stringify(next) ? was : next,
+      );
+      setPillH(box.offsetHeight);
     };
     measure();
     const ro = new ResizeObserver(measure);
-    ro.observe(el);
+    ro.observe(home);
+    ro.observe(toggle);
+    // The first pass measures the fallback face; the display face differs.
     void document.fonts?.ready.then(measure);
     return () => ro.disconnect();
   }, [linkSize, width]);
 
-  // Over an open project there is nothing for the tags to filter, so the pill
-  // goes rather than standing there dimmed. Only at the work: on the landing
-  // the same pill is the way in.
+  const measuredPill = stuck ? sizes.work : sizes.home;
+  const thumb = sizes.options[VIEWS.findIndex((v) => v.value === view)];
+
+  // Over an open project there is nothing for the toggle to change, so the
+  // pill goes rather than standing there dimmed. Only at the work: on the
+  // landing the same pill is the way in.
   const pillGone = stuck && projectOpen;
 
   // On a phone the pill has a line to itself, and the bar keeps its height
@@ -404,6 +381,21 @@ export default function SiteNav({
   // that. So the lockup and the menu's bars drop by half the vacated line,
   // which centres them in it. `PILL_GAP` is the column's own `gap-3`.
   const rowDrop = pillGone ? (PILL_GAP + pillH) / 2 : 0;
+
+  // The two contents cross-fade. `visibility` as well as opacity, and
+  // transitioned with it: an element at opacity 0 is still *there*, so without
+  // this the toggle could be focused and clicked on the landing, and the pill
+  // would read as both at once to anything that asks for its text. It animates
+  // discretely, so it flips at the far end of the fade either way.
+  const face = (on: boolean): React.CSSProperties => ({
+    opacity: on ? 1 : 0,
+    // Inherited, not "visible", which would show through the pill's own
+    // `hidden` and leave an unseen toggle clickable over an open project.
+    visibility: on ? "inherit" : "hidden",
+    transitionProperty: "opacity, visibility",
+    transitionDuration: `${PILL_MS * 0.5}ms`,
+    transitionDelay: on ? `${PILL_MS * 0.4}ms` : "0ms",
+  });
 
   const pill = (
     <span
@@ -416,138 +408,102 @@ export default function SiteNav({
         transition: `opacity ${PILL_MS}ms ${PILL_EASE}, visibility ${PILL_MS}ms`,
       }}
     >
-      {/* The pill itself: one button whose label changes, not two that swap.
-          A stroke that stayed put through the change is the point — it is the
-          same control either side of the journey. */}
-      <button
+      {/* One stroke, opening from the landing's button into the toggle. That
+          it stays put through the change is the point: it is the same control
+          either side of the journey. */}
+      <div
         ref={pillRef}
-        type="button"
-        onClick={() => {
-          setMenuOpen(false);
-          if (stuck) onOpenFilters();
-          else onEnterWork();
-        }}
-        {...hover}
-        disabled={stuck && !filtersEnabled}
-        className="relative shrink-0 overflow-hidden rounded-full border border-black font-medium text-black transition-[width,opacity,background-color,color] hover:bg-black hover:text-white disabled:pointer-events-none disabled:opacity-30"
+        data-navpill
+        className="relative shrink-0 overflow-hidden rounded-full border border-black font-medium text-black"
         style={{
           fontSize: linkSize,
-          // Two paddings and the measured label. The width is the thing being
-          // animated, so it has to include its own padding rather than let
-          // the box add it after the fact.
-          padding: "0.45em 1.1em",
-          width: measuredPill ? `calc(${measuredPill}px + 2.2em + 2px)` : "auto",
-          transitionDuration: `${PILL_MS}ms, ${PILL_MS}ms, 500ms, 500ms`,
-          transitionTimingFunction: PILL_EASE,
+          // The box's own 2px of stroke on top of what was measured.
+          width: measuredPill ? measuredPill + 2 : "auto",
+          transition: `width ${PILL_MS}ms ${PILL_EASE}`,
         }}
-        aria-label={
-          stuck
-            ? filtered
-              ? `Tags — showing ${shownCount} of ${totalCount} works`
-              : `Tags — showing all ${totalCount} works`
-            : "Portfolio — go to the work"
-        }
       >
-        {/* Both labels, stacked and cross-fading, so neither reflows the
-            other and the width above is the only thing that moves.
-            `visibility` as well as opacity, and transitioned with it: an
-            element at opacity 0 is still *there*, so without this the button
-            read as "Portfolio Tags / 27 shown" to anything that asks
-            for its text — a copy, a test, a screen reader that ignores
-            aria-label. visibility animates discretely, so it flips at the
-            far end of the fade either way. */}
-        <span className="relative block whitespace-nowrap">
-          <span
-            className="block transition-[opacity,visibility]"
-            style={{
-              opacity: stuck ? 0 : 1,
-              visibility: stuck ? "hidden" : "visible",
-              transitionDuration: `${PILL_MS * 0.5}ms`,
-              transitionDelay: stuck ? "0ms" : `${PILL_MS * 0.4}ms`,
+        {/* The landing's face: the way down. In flow, so it is what gives the
+            pill its height in both states. */}
+        <div style={face(!stuck)}>
+          <button
+            type="button"
+            onClick={() => {
+              setMenuOpen(false);
+              onEnterWork();
             }}
-            aria-hidden={stuck}
+            {...hover}
+            aria-label="Portfolio — go to the work"
+            className="flex w-full justify-center whitespace-nowrap transition-colors duration-500 hover:bg-black hover:text-white"
           >
-            Portfolio
-          </span>
-          <span
-            className="absolute left-0 top-0 block whitespace-nowrap transition-[opacity,visibility]"
-            style={{
-              opacity: stuck ? 1 : 0,
-              visibility: stuck ? "visible" : "hidden",
-              transitionDuration: `${PILL_MS * 0.5}ms`,
-              transitionDelay: stuck ? `${PILL_MS * 0.4}ms` : "0ms",
-            }}
-            aria-hidden={!stuck}
-          >
-            {workLabel}
-          </span>
-        </span>
-      </button>
+            <span
+              ref={homeRef}
+              className="block shrink-0"
+              style={{ padding: "0.45em 1.1em" }}
+            >
+              Portfolio
+            </span>
+          </button>
+        </div>
 
-      {/* Reset, inline beside the pill and only while there is something to
-          clear: a control whose only state is "does nothing" is noise. Its
-          own width eases from nothing so the row is never jolted by it. */}
-      <span
-        className="flex shrink-0 items-center overflow-hidden"
-        style={{
-          maxWidth: stuck && filtered ? pillH || "3em" : 0,
-          // No gap to the pill: the glyph already sits well inside its own
-          // circle, and a margin on top of that read as the X drifting off.
-          opacity: stuck && filtered ? 1 : 0,
-          // Clipping hides it but leaves it clickable, which is how an
-          // invisible control takes a cursor.
-          pointerEvents: stuck && filtered ? "auto" : "none",
-          transition: `max-width ${PILL_MS}ms ${PILL_EASE}, opacity 500ms ease`,
-        }}
-        aria-hidden={!(stuck && filtered)}
-      >
-        {/* The pill's type size and the pill's 0.45em of padding, so the two
-            are the same height — but **no stroke**. Two outlines side by
-            side read as two controls of equal weight, and this one is a
-            footnote to the pill: it exists only while a tag is on and only
-            to undo it. Without the ring it is a mark beside the pill rather
-            than a second button competing with it, and the hover fill is
-            what says it is pressable. Round rather than pill-shaped because
-            it holds one glyph, and `aspect-square` takes its width from the
-            height the shared padding gives it.
-
-            The size is the pill's own height, measured (see `pillH`) and
-            given to both sides here. Matching paddings around a matching
-            line box was tried first and is a pixel out the moment the two
-            differ in anything that adds to a box — which they do, since the
-            pill has a 1px stroke and this has none. `aspect-square` against
-            a stretched height was tried after it and is worse: it resolves
-            to zero in a flex row, so the control measured square and was
-            clipped away to nothing. */}
-        <button
-          type="button"
-          onClick={() => {
-            // The X collapses from under the cursor, so no leave follows.
-            onLinkHover(false);
-            onResetTags();
-          }}
-          {...hover}
-          tabIndex={stuck && filtered ? 0 : -1}
-          aria-label="Clear every tag"
-          className="relative flex shrink-0 items-center justify-center rounded-full font-medium text-black transition-colors duration-500 hover:bg-black hover:text-white"
-          style={{ fontSize: linkSize, width: pillH || "2.4em", height: pillH || "2.4em" }}
+        {/* The work's face: the toggle. Out of flow and centred, so the pill
+            opens over it from the middle. */}
+        <div
+          className="absolute inset-y-0 left-1/2 -translate-x-1/2"
+          style={face(stuck)}
         >
-          <svg
-            viewBox="0 0 24 24"
-            width="0.78em"
-            height="0.78em"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth={2.6}
-            strokeLinecap="round"
-            aria-hidden="true"
-            className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
+          <div
+            ref={toggleRef}
+            role="group"
+            aria-label="Show"
+            className="relative flex h-full w-max"
+            style={{ padding: `0 ${THUMB_INSET}px` }}
           >
-            <line x1="6" y1="6" x2="18" y2="18" />
-            <line x1="18" y1="6" x2="6" y2="18" />
-          </svg>
-        </button>
-      </span>
+            {VIEWS.map((v, i) => (
+              <button
+                key={v.value}
+                ref={(el) => void (optionRefs.current[i] = el)}
+                type="button"
+                aria-pressed={v.value === view}
+                onClick={() => onSelectView(v.value)}
+                // The warp is for an option there is something to press for;
+                // over the one already on, it would only hide the work.
+                onMouseEnter={() => onLinkHover(v.value !== view)}
+                onMouseLeave={hover.onMouseLeave}
+                className="flex h-full items-center whitespace-nowrap transition-opacity duration-500 hover:opacity-50 aria-pressed:hover:opacity-100"
+                style={{ padding: `0 ${OPTION_PAD}` }}
+              >
+                {v.label}
+              </button>
+            ))}
+            {/* The thumb: the same three words again in white on black, cut
+                down to a pill over the one that is on. Sliding the cut rather
+                than a black box under the type is what turns each letter over
+                exactly at the thumb's edge, instead of cross-fading a word
+                through grey while the box passes it. */}
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-0 flex bg-black text-white"
+              style={{
+                padding: `0 ${THUMB_INSET}px`,
+                clipPath: thumb
+                  ? `inset(${THUMB_INSET}px ${sizes.work - thumb.x - thumb.w}px ${THUMB_INSET}px ${thumb.x}px round 999px)`
+                  : "inset(50%)",
+                transition: `clip-path ${THUMB_MS}ms ${PILL_EASE}`,
+              }}
+            >
+              {VIEWS.map((v) => (
+                <span
+                  key={v.value}
+                  className="flex h-full items-center whitespace-nowrap"
+                  style={{ padding: `0 ${OPTION_PAD}` }}
+                >
+                  {v.label}
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
     </span>
   );
 
@@ -635,30 +591,6 @@ export default function SiteNav({
       className="fixed inset-x-0 top-0 z-[60]"
       style={{ willChange: "transform" }}
     >
-      {/* The two labels, laid out but never seen. `absolute` so they cost no
-          space, and `visibility: hidden` rather than `display: none` so they
-          are still laid out and therefore still measurable. */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute left-0 top-0 h-0 overflow-hidden"
-        style={{ visibility: "hidden" }}
-      >
-        <span
-          ref={homeMeasureRef}
-          className="inline-block whitespace-nowrap font-medium"
-          style={{ fontSize: linkSize }}
-        >
-          Portfolio
-        </span>
-        <span
-          ref={workMeasureRef}
-          className="inline-block whitespace-nowrap font-medium"
-          style={{ fontSize: linkSize }}
-        >
-          {workLabel}
-        </span>
-      </div>
-
       <div
         ref={boxRef}
         className="w-full"
@@ -759,13 +691,12 @@ export default function SiteNav({
 
              Over an open project the pill's slot closes as it fades: a grid
              track eased from 1fr to 0fr, which (unlike a width) follows the
-             pill's real width, reset X and all, without measuring it. Clipped
+             pill's real width without measuring it. Clipped
              only while closed, so the pill's lean is never cut at rest. The
              left track eases to 0fr with it, which shrinks it to the
              lockup's own width, so the right track's spacers then spread the
              lockup, Resume and Contact evenly over the room the pill gave
-             up. The reset X sits inside the centred column, so while a tag
-             is on the pill and its X are centred together. */
+             up. */
           <div
             data-navrow
             className={`grid w-full items-center ${gutter}`}

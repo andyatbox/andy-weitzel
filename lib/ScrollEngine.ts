@@ -179,8 +179,8 @@ function settleCurve(x0: number, x1: number, v0: number, sp: number, t0: number)
  * project twice on screen at once, which reads as a bug rather than as an
  * endless list; the strip is given hard ends instead, the first item resting
  * at the top of its travel and the last at the bottom. Three repeated titles
- * in a rail is the case that made this necessary — a tag that leaves two or
- * three projects is common.
+ * in a rail is the case that made this necessary, when the work could be
+ * filtered down by tag; a category that small would do it again.
  */
 export const LOOP_MIN = 4;
 

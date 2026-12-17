@@ -5,31 +5,31 @@ import type { PortfolioItem } from "@/lib/portfolios";
 import {
   COLUMN_MARK_H,
   COLUMN_MARK_W,
-  GRID_LABEL_LEADING,
-  type GridLabelLayout,
+  COLUMN_LABEL_LEADING,
+  type ColumnLabelLayout,
 } from "./Gallery";
 
 /**
- * The project names under the teasers, while the gallery is in grid form.
+ * The project names under the teasers in an open project's column.
  *
  * DOM, not geometry. The canvas has carried no text since the titles came
  * out of it — a wrapped, clamped line of type at a dozen pixels is something
  * the browser does for nothing and three.js does with a font payload, a
  * geometry per title and no wrapping at all. The scene publishes where each
- * label goes (`GridLabelLayout`, in screen px inside the canvas box) and
+ * label goes (`ColumnLabelLayout`, in screen px inside the canvas box) and
  * this reads it on its own rAF, so a title tracks its teaser through the
- * morph, the reflow and the scroll without React re-rendering once.
+ * open, the close and the scroll without React re-rendering once.
  *
- * Mounted only while there is a grid, so the loop is not running the rest of
+ * Mounted only while a project is open, so the loop is not running the rest of
  * the time; the parent keeps it alive a beat past closing so the labels can
  * go out with the teasers.
  */
-export default function GridLabels({
+export default function ColumnLabels({
   items,
   layout,
 }: {
   items: PortfolioItem[];
-  layout: React.MutableRefObject<GridLabelLayout | null>;
+  layout: React.MutableRefObject<ColumnLabelLayout | null>;
 }) {
   const refs = useRef<(HTMLDivElement | null)[]>([]);
   // The triangle that points at the open project's teaser.
@@ -87,23 +87,22 @@ export default function GridLabels({
 
   return (
     <div
-      data-gridlabels
+      data-columnlabels
       className="pointer-events-none absolute inset-0 overflow-hidden"
     >
       {items.map((item, i) => (
         <div
           key={item.id}
           ref={(el) => void (refs.current[i] = el)}
-          // Clamped to two lines, which is what the grid reserves for it:
-          // a third line would walk into the row below and the rhythm of
-          // the grid is most of what makes it readable.
+          // Clamped to two lines, which is what the column reserves for it:
+          // a third would walk into the teaser below.
           className="absolute left-0 top-0 line-clamp-2 font-medium text-black/85"
-          // The leading is shared with the band the grid reserves for this,
+          // The leading is shared with the band the column reserves for this,
           // so the two can never disagree about how tall two lines are.
           style={{
             visibility: "hidden",
             willChange: "transform",
-            lineHeight: GRID_LABEL_LEADING,
+            lineHeight: COLUMN_LABEL_LEADING,
           }}
         >
           {item.title}

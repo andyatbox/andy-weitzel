@@ -4,11 +4,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { PortfolioItem } from "@/lib/portfolios";
 import { shouldLoop, type ScrollEngine } from "@/lib/ScrollEngine";
 import type { ViewportState } from "@/lib/useViewport";
-import FilterPanel from "./FilterPanel";
 import { railMetrics, railWidth } from "@/lib/rail";
 
 interface MenuProps {
-  /** What the tags let through — the list, and what the count counts. */
+  /** What the navbar's toggle is showing, in order. */
   items: PortfolioItem[];
   isLandscape: boolean;
   viewport: ViewportState;
@@ -18,22 +17,12 @@ interface MenuProps {
   onSelectItem: (index: number) => void;
   // Prev/next chevrons: ±1 teaser, no wheel or drag involved.
   onStepItem: (delta: number) => void;
-  // --- the filter panel, which slides in over this one -------------------
-  /** True while the rail shows the tags instead of the project list. */
-  filtersOpen: boolean;
-  /** Every tag the portfolio in front of the visitor carries, in order. */
-  filterTags: string[];
-  selectedTags: string[];
-  onCloseFilters: () => void;
-  onToggleTag: (tag: string) => void;
-  onResetTags: () => void;
+  /** True while the list is being swapped for another view of the work: it
+   *  fades out, changes, and fades back with the teasers beside it. */
+  swapping: boolean;
+  /** The fade's duration in ms, shared with the teasers'. */
+  fadeMs: number;
 }
-
-// How long the rail takes to trade the project list for the tag row. Matched
-// to the gallery's own morph into the grid (see GRID_EASE in Gallery), so the
-// two read as one movement.
-const FILTER_SLIDE_MS = 860;
-const FILTER_SLIDE_EASE = "cubic-bezier(0.7, 0, 0.2, 1)";
 
 /**
  * How much larger the centred title is than the rest.
@@ -53,23 +42,6 @@ const FILTER_SLIDE_EASE = "cubic-bezier(0.7, 0, 0.2, 1)";
  * of a pixel per frame.
  */
 const FOCUS_SCALE = 1.4;
-
-/**
- * The tag pills, against the rail's own list type.
- *
- * They used to be set at exactly it, on the reasoning that a tag is a list
- * to scan and should read like one. In landscape that makes them the size
- * of the project titles — and on a wide display, where the list type rides
- * the rail's ramp, larger again. A tag is a label on a filter, not a
- * sibling of the work's own names, and at parity a dozen of them filled the
- * rail and read as the loudest thing on the page. Three quarters of it is
- * still plainly legible and plainly subordinate.
- *
- * The floor is what a label stays readable at: the ramp is a share, and a
- * share of a small rail is smaller still.
- */
-const TAG_SCALE = 0.75;
-const TAG_MIN = 13;
 
 /**
  * The weight of the focus at `a` item-steps from the centre, and its own
@@ -166,12 +138,8 @@ export default function Menu({
   engine,
   onSelectItem,
   onStepItem,
-  filtersOpen,
-  filterTags,
-  selectedTags,
-  onCloseFilters,
-  onToggleTag,
-  onResetTags,
+  swapping,
+  fadeMs,
 }: MenuProps) {
   const isXL = viewport.width >= 1200;
   const isLarge = viewport.width >= 992;
@@ -218,8 +186,8 @@ export default function Menu({
   const n = items.length;
   // Repeat the list enough that the wrap seam sits past the fade-out radius,
   // so items dissolve before they'd ever jump from one end to the other.
-  // A filter can in principle leave nothing to list; the strip is then
-  // empty rather than a division by zero.
+  // A category can in principle hold nothing; the strip is then empty rather
+  // than a division by zero.
   // A short list is not looped: with three projects a visitor can see the
   // same title twice at once, which reads as a fault rather than as an
   // endless list. It then runs from the first item centred to the last
@@ -410,6 +378,9 @@ export default function Menu({
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
+      // The rows are reused when the list changes, so the mark would stay on
+      // this one while the next run puts a second on another.
+      rowRefs.current[lastCur]?.removeAttribute("aria-current");
     };
     // `regionHeight` is in here for the hit-testing line above: it can change
     // while `rowHeight` sits still on its `baseRow` floor, and a stale line
@@ -500,6 +471,8 @@ export default function Menu({
   const listLayer: React.CSSProperties = {
     WebkitMaskImage: listMask,
     maskImage: listMask,
+    opacity: swapping ? 0 : 1,
+    transition: `opacity ${fadeMs}ms ease`,
   };
 
   const stepper = (
@@ -517,71 +490,15 @@ export default function Menu({
     </div>
   );
 
-  // The two panels trade places in the same rectangle: the list leaves the
-  // way the spec asks (left in landscape, down in portrait) and the tags
-  // arrive from the opposite edge, so the pair reads as one slide rather
-  // than as two things crossing. The tag panel keeps its dark ground — it is
-  // a tool laid over the work, and the one place on the site that still says
-  // so.
-  const slideOut = isLandscape ? "translateX(-100%)" : "translateY(100%)";
-  const slideIn = isLandscape ? "translateX(100%)" : "translateY(-100%)";
-  const slideTween = `transform ${FILTER_SLIDE_MS}ms ${FILTER_SLIDE_EASE}`;
-
   return (
     <aside
       data-menu
       className="relative h-full w-full overflow-hidden bg-white text-black"
     >
-      <div
-        className="absolute inset-0"
-        style={{
-          transform: filtersOpen ? slideOut : "none",
-          transition: slideTween,
-          pointerEvents: filtersOpen ? "none" : "auto",
-        }}
-        aria-hidden={filtersOpen}
-      >
-        <div className="relative h-full w-full overflow-hidden">
-          <div className="absolute inset-0" style={listLayer}>
-            {listStrip}
-          </div>
-          {stepper}
-        </div>
+      <div className="absolute inset-0" style={listLayer}>
+        {listStrip}
       </div>
-
-      <div
-        className="absolute inset-0"
-        style={{
-          transform: filtersOpen ? "none" : slideIn,
-          transition: slideTween,
-          pointerEvents: filtersOpen ? "auto" : "none",
-        }}
-        aria-hidden={!filtersOpen}
-      >
-        <FilterPanel
-          tags={filterTags}
-          selected={selectedTags}
-          onToggle={onToggleTag}
-          onReset={onResetTags}
-          onClose={onCloseFilters}
-          // A share of the rail's list type rather than all of it (see
-          // TAG_SCALE), and smaller again in portrait, where two fifths of
-          // a phone has to carry a dozen-odd labels — at the larger size
-          // they ran off the bottom, taking Reset with them. The padding is
-          // derived from the type, so every pill narrows with it: that is
-          // what gets a dozen of them onto a phone without scrolling, and
-          // what makes one change here enough.
-          pillSize={
-            isLandscape
-              ? Math.max(TAG_MIN, Math.round(fontSize * TAG_SCALE))
-              : isMedium
-                ? 13
-                : 12
-          }
-          padLeft={isLandscape ? railPad : 20}
-          closeSize={chevSize}
-        />
-      </div>
+      {stepper}
     </aside>
   );
 }
