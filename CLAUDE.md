@@ -343,21 +343,25 @@ shared one before adding a `duration-*`.
   rather than by rect, since the pill leans toward the cursor and a rect
   would carry that. They cross-fade, and the one that is off is
   `visibility: hidden` as well as transparent; the one that is *on* is
-  `inherit`, never `visible`, which shows through the pill's own `hidden` and
-  left an unseen toggle clickable over an open project.
+  `inherit`, never `visible`, so a `hidden` above it still wins (it once
+  showed through the pill's own, when the pill hid over an open project, and
+  left an unseen toggle clickable there).
   **The black thumb is the same three words again**, white on black, cut to a
   pill over the active option by a `clip-path` that slides. Moving the cut
   rather than a box under the type turns each letter over exactly at the
   thumb's edge. `THUMB_INSET` is its gap from the stroke. That copy is
   `aria-hidden`, so `innerText` of the pill reads every label twice; ask the
   buttons, whose `aria-pressed` says which is on.
-  **Over an open project the pill fades out entirely**
-  (`pillGone`). On a desktop their slot closes with them — the pill's grid
-  track eased from `1fr` to `0fr`, and the row's left track with it — so the
-  lockup, Resume and Contact spread evenly over the room it leaves. On a phone
-  their line is kept, since the bar's height is what the page is measured
-  from, and the lockup and hamburger drop by half the vacated line
-  (`rowDrop`) to sit centred in the bar.
+  **Over an open project the toggle is visibly disabled** (`pillOff`), not
+  hidden: it stays exactly where it is at `PILL_OFF_OPACITY` (0.3), takes
+  no pointer (`pointer-events: none`, so no hover warp and no cursor state),
+  its options are `disabled`, and it stops leaning toward the cursor
+  (`useMagnetic`'s `active`). The thumb still marks which view is on. Asked
+  for on 2026-12-21. It used to fade out entirely and close its slot — the
+  pill's grid track and the row's left track eased to `0fr`, spreading the
+  lockup, Resume and Contact over the room, and on a phone the lockup
+  dropping by half the vacated line (`rowDrop`) — so the whole bar moved on
+  every open and close; now nothing in it does.
   **Everything in the bar fires the hover warp** (`onLinkHover`): the
   lockup, the pill and the two links. In the toggle only the options that are
   not already on do: over the active one it would just hide the work.
@@ -390,12 +394,9 @@ shared one before adding a `duration-*`.
   That is why the list's type sizes (`focusSize`, `FOCUS_SCALE`) and the
   index's `INDEX_*` numbers live in `lib/rail.ts` rather than in `Menu`: the
   bar is placed from them, and a copy in either file would drift.
-  Over an open
-  project the left track eases to `0fr` with the pill's, which shrinks it to
-  the lockup's own width, so the right track's spacers spread the lockup,
-  Resume and Contact evenly. That depends on the left cell **not** having
-  `min-w-0`: without the grid item's automatic minimum, 0fr collapses the
-  track to nothing and the lockup hangs out over the links. All of it is
+  The left cell has **no** `min-w-0`, so the grid item's automatic minimum
+  keeps its track from shrinking below the lockup on a tight window. All of
+  it is
   measured, not assumed: logo against the resting titles' words, the gap
   past Contact, the pill's centre against the window's, and gap to gap
   either side of Resume, on the landing, at the work and over an open

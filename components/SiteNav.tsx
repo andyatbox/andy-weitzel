@@ -64,8 +64,9 @@ const THUMB_INSET = 4;
 const THUMB_MS = 650;
 /** Each option's own room either side of its word. */
 const OPTION_PAD = "0.95em";
-/** The phone's gap between the lockup's line and the pill's, in px. */
-const PILL_GAP = 12;
+/** The toggle's opacity while a project is open and it has nothing to do:
+ *  plainly off, but still legible, so it reads as the same control. */
+const PILL_OFF_OPACITY = 0.3;
 
 /** The phone menu opening to the full height of the window. Slower than the
  *  pill: it is the largest move the bar makes, and the one that changes what
@@ -212,7 +213,15 @@ export default function SiteNav({
   // markup and its measured width; the two quiet links go through
   // `MagneticLink` below, which is the same hook with a button around it.
   const pillRef = useRef<HTMLDivElement>(null);
-  useMagnetic(pillRef);
+  // Over an open project there is nothing for the toggle to change, so it is
+  // shown disabled: dimmed, unpressable, and still where it always is. Only
+  // at the work: on the landing the same pill is the way in. It used to fade
+  // out altogether and close its slot, which moved everything else in the
+  // bar on every open and close; Andy asked for it to stay, disabled, on
+  // 2026-12-21. It stops leaning toward the cursor too — a control that
+  // reaches for the hand reads as one that can be pressed.
+  const pillOff = stuck && projectOpen;
+  useMagnetic(pillRef, !pillOff);
 
   // How much wider "Creative Director" is than "Andy Weitzel", measured by
   // the wheel itself. On the phone the lockup is centred, and the wheel
@@ -346,8 +355,6 @@ export default function SiteNav({
     /** Each option's left edge and width inside the toggle. */
     options: { x: number; w: number }[];
   }>({ home: 0, work: 0, options: [] });
-  // The pill's height, which a phone's bar needs to centre itself without it.
-  const [pillH, setPillH] = useState(0);
   useEffect(() => {
     const home = homeRef.current;
     const toggle = toggleRef.current;
@@ -365,7 +372,6 @@ export default function SiteNav({
       setSizes((was) =>
         JSON.stringify(was) === JSON.stringify(next) ? was : next,
       );
-      setPillH(box.offsetHeight);
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -379,17 +385,6 @@ export default function SiteNav({
   const measuredPill = stuck ? sizes.work : sizes.home;
   const thumb = sizes.options[VIEWS.findIndex((v) => v.value === view)];
 
-  // Over an open project there is nothing for the toggle to change, so the
-  // pill goes rather than standing there dimmed. Only at the work: on the
-  // landing the same pill is the way in.
-  const pillGone = stuck && projectOpen;
-
-  // On a phone the pill has a line to itself, and the bar keeps its height
-  // without it — the page's travel and the gallery's size are measured from
-  // that. So the lockup and the menu's bars drop by half the vacated line,
-  // which centres them in it. `PILL_GAP` is the column's own `gap-3`.
-  const rowDrop = pillGone ? (PILL_GAP + pillH) / 2 : 0;
-
   // The two contents cross-fade. `visibility` as well as opacity, and
   // transitioned with it: an element at opacity 0 is still *there*, so without
   // this the toggle could be focused and clicked on the landing, and the pill
@@ -397,8 +392,9 @@ export default function SiteNav({
   // discretely, so it flips at the far end of the fade either way.
   const face = (on: boolean): React.CSSProperties => ({
     opacity: on ? 1 : 0,
-    // Inherited, not "visible", which would show through the pill's own
-    // `hidden` and leave an unseen toggle clickable over an open project.
+    // Inherited, not "visible", so a `hidden` anywhere above it still wins.
+    // (It once showed through the pill's own, when the pill hid over an open
+    // project, and left an unseen toggle clickable there.)
     visibility: on ? "inherit" : "hidden",
     transitionProperty: "opacity, visibility",
     transitionDuration: `${PILL_MS * 0.5}ms`,
@@ -408,12 +404,15 @@ export default function SiteNav({
   const pill = (
     <span
       className="flex shrink-0 items-center"
+      aria-disabled={pillOff || undefined}
       style={{
-        // The space is kept, so the row never reflows around its absence.
-        // `visibility` as well, so an unseen control takes no cursor or focus.
-        opacity: pillGone ? 0 : 1,
-        visibility: pillGone ? "hidden" : "visible",
-        transition: `opacity ${PILL_MS}ms ${PILL_EASE}, visibility ${PILL_MS}ms`,
+        // Dimmed rather than gone, and out of reach of the pointer, so it
+        // takes no hover (no warp, no cursor state) and no click. Its
+        // options are `disabled` as well, which is what keeps them out of
+        // the tab order and says so to assistive tech.
+        opacity: pillOff ? PILL_OFF_OPACITY : 1,
+        pointerEvents: pillOff ? "none" : undefined,
+        transition: `opacity ${PILL_MS}ms ${PILL_EASE}`,
       }}
     >
       {/* One stroke, opening from the landing's button into the toggle. That
@@ -472,6 +471,7 @@ export default function SiteNav({
                 ref={(el) => void (optionRefs.current[i] = el)}
                 type="button"
                 aria-pressed={v.value === view}
+                disabled={pillOff}
                 onClick={() => onSelectView(v.value)}
                 // The warp is for an option there is something to press for;
                 // over the one already on, it would only hide the work.
@@ -631,10 +631,6 @@ export default function SiteNav({
             <div
               ref={rowRef}
               className="relative flex w-full items-center justify-center"
-              style={{
-                transform: `translateY(${rowDrop}px)`,
-                transition: `transform ${PILL_MS}ms ${PILL_EASE}`,
-              }}
             >
               <Arrive on={entered} i={0}>
                 {lockup}
@@ -703,14 +699,10 @@ export default function SiteNav({
              on the line the titles start on and Contact ends as far from the
              right edge.
 
-             Over an open project the pill's slot closes as it fades: a grid
-             track eased from 1fr to 0fr, which (unlike a width) follows the
-             pill's real width without measuring it. Clipped
-             only while closed, so the pill's lean is never cut at rest. The
-             left track eases to 0fr with it, which shrinks it to the
-             lockup's own width, so the right track's spacers then spread the
-             lockup, Resume and Contact evenly over the room the pill gave
-             up. */
+             Over an open project the pill stays where it is, disabled (see
+             `pillOff`), so nothing in the row moves on an open or a close. It
+             used to fade out and close its slot (a grid track eased to 0fr),
+             which spread the lockup, Resume and Contact over the room. */
           <div
             data-navrow
             className={`grid w-full items-center ${gutter}`}
@@ -720,44 +712,22 @@ export default function SiteNav({
               ...(gutterPx != null
                 ? { paddingLeft: gutterPx, paddingRight: gutterPx }
                 : null),
-              gridTemplateColumns: pillGone ? "0fr auto 1fr" : "1fr auto 1fr",
-              transition: `grid-template-columns ${PILL_MS}ms ${PILL_EASE}`,
+              gridTemplateColumns: "1fr auto 1fr",
             }}
           >
             {/* The left track's own gap to the pill, matching the 24px
                 spacer the right track opens with, so the two halves stay
                 equal even when the window is too narrow for the lockup to
-                leave any slack. It closes with the pill. */}
-            {/* No `min-w-0` here: the track's 0fr has to stop at the
-                lockup's own width, and that minimum is what a grid item's
-                automatic min-width gives it. With it, 0fr collapsed the
-                track to nothing and the lockup hung out over the links. */}
-            <div
-              className="flex justify-start"
-              style={{
-                paddingRight: pillGone ? 0 : 24,
-                transition: `padding-right ${PILL_MS}ms ${PILL_EASE}`,
-              }}
-            >
+                leave any slack. No `min-w-0`: the track must not shrink
+                below the lockup's own width, which is what a grid item's
+                automatic min-width holds it to. */}
+            <div className="flex justify-start" style={{ paddingRight: 24 }}>
               <Arrive on={entered} i={0}>
                 {lockup}
               </Arrive>
             </div>
             <Arrive on={entered} i={1}>
-              <div
-                className="grid"
-                style={{
-                  gridTemplateColumns: pillGone ? "0fr" : "1fr",
-                  transition: `grid-template-columns ${PILL_MS}ms ${PILL_EASE}`,
-                }}
-              >
-                <div
-                  className="min-w-0"
-                  style={{ overflow: pillGone ? "hidden" : "visible" }}
-                >
-                  {pill}
-                </div>
-              </div>
+              {pill}
             </Arrive>
             <div className="flex min-w-0 items-center">
               {spacer()}
