@@ -78,7 +78,7 @@ landing's bottom band, rides up with the page and docks at the top of the
 window over the work. There is no second copy of anything in it.
 
 **One surface, side by side.** A project is not an overlay. The work's
-region is a white rail of titles and a `#F8F8F8` field of teasers; opening a
+region is a white rail of titles and a white field of teasers; opening a
 project narrows that field to a named **teaser column** about 200px wide and
 puts the project beside it, and the rail's titles slide away. Nothing is laid
 over anything, there is no bottom strip (`ProjectStrip` is deleted), and the
@@ -246,9 +246,11 @@ shared one before adding a `duration-*`.
   film in exactly what they leave between them (`band`). The weather's own height is **measured**
   (`weatherH`), not stated as the navbar's: on a phone the panel stacks to
   three rows, and stating it clipped the weather off the top of every phone.
-  The weather and the bar run the full width in the same gutters
-  (`px-12 sm:px-20 md:px-24`), so the landing's two rows start and end on
-  the same two lines.
+  The weather and the bar run the full width in the same gutters, so the
+  landing's two rows start and end on the same two lines: in the desktop
+  row those are `navGutter` from `lib/rail.ts` (where the work list's
+  title words begin, passed to both as `gutterPx`), and on the stacked phone bar
+  `px-12 sm:px-20 md:px-24`.
   The journey does nothing to it: the mark, its reel and its tint ride up
   with the section at one size. It used to shrink as the work came up
   (`fxRef` / `MARK_SHRINK`). The three layers are still centred on one point,
@@ -374,16 +376,31 @@ shared one before adding a `duration-*`.
   track a growing spacer either side of Resume (`spacer()`, basis 24px)
   centres it between the pill and Contact. Asked for on 2026-12-09; it was
   four children with an equal gap between each, which put the pill wherever
-  the lockup's width left it. Over an open
+  the lockup's width left it. That was tried again on 2026-12-21 and taken
+  back the same day: with the lockup this wide it put the pill 56px left of
+  centre at 1920 and 158px at 2560.
+  **The gutters either side are where the list's title words begin**
+  (`navGutter` / `titleLeft` in `lib/rail.ts`, as `gutterPx`): the row's
+  left edge plus its index column and gap, at the *resting* rows' type size.
+  So the AW lockup stands on the line the project titles start on — not
+  their `01` numbers, which Andy asked for explicitly — and Contact ends the
+  same distance from the right edge (2026-12-21; it was a fixed `md:px-24`).
+  The centred row's words start ~8px further right, because its index grows
+  with it; the resting rows are the column's edge, so they are the line.
+  That is why the list's type sizes (`focusSize`, `FOCUS_SCALE`) and the
+  index's `INDEX_*` numbers live in `lib/rail.ts` rather than in `Menu`: the
+  bar is placed from them, and a copy in either file would drift.
+  Over an open
   project the left track eases to `0fr` with the pill's, which shrinks it to
   the lockup's own width, so the right track's spacers spread the lockup,
   Resume and Contact evenly. That depends on the left cell **not** having
   `min-w-0`: without the grid item's automatic minimum, 0fr collapses the
   track to nothing and the lockup hangs out over the links. All of it is
-  measured, not assumed: the pill's centre against the window's, and gap to
-  gap either side of Resume, on the landing, at the work and
-  over an open project. `quiet` is a fragment, so its two buttons land in
-  the right track directly. **Work Reel is gone**: it led the links and opened the full
+  measured, not assumed: logo against the resting titles' words, the gap
+  past Contact, the pill's centre against the window's, and gap to gap
+  either side of Resume, on the landing, at the work and over an open
+  project, at 1280, 1920 and 2560. `quiet` is a fragment, so its two
+  buttons land in the right track directly. **Work Reel is gone**: it led the links and opened the full
   4m35s reel flat over the page (`ReelOverlay`, `?panel=reel`), and was
   removed with that overlay on 2026-12-07 — the reel is what plays inside
   the landing's mark. The lockup is the first child and
@@ -488,11 +505,16 @@ shared one before adding a `duration-*`.
   a wide display. The rail is a flat quarter of the window
   (`RAIL_FRACTION`), which reads fine on a laptop and badly past about
   1500px, where the content ends up pinned into the corner beside a very wide
-  gallery. From `WIDE_MIN` to `WIDE_FULL` the rail claims up to 88px more
-  width and spends **all** of it on a left inset, so the content column keeps
-  exactly the width it had at a flat quarter and simply sits further in; the
+  gallery. From `WIDE_MIN` to `WIDE_FULL` the list's rows start up to 88px
+  further in (`listLeft`; the navbar's desktop gutter is that plus the
+  index, `titleLeft`), the
   chevrons pull further from the rail's right edge and the list's type grows
-  on the same ramp. Ramped rather than switched at a breakpoint because the
+  on the same ramp. **The rail is capped at what a `COLUMN_MAX` (300px) text
+  column needs** (since 2026-12-21: on wide desktop the titles' column is
+  narrower and the teasers wider), which binds from about 1650px up — 478px
+  of rail at 1920 where it was 554, 496 at 2560 where it was 728. Below that
+  it is a quarter plus the inset, as before. Ramped, and capped by a `min`,
+  rather than switched at a breakpoint because the
   rail's width sets the canvas width, and a step change would reallocate the
   drawing buffer and jump the teaser mid-resize.
 - **`components/Gallery.tsx`** — the R3F `<Canvas>` scene: infinite-scrolling
@@ -605,9 +627,10 @@ shared one before adding a `duration-*`.
   pixels do. `corner-test` measures the curve's radius on both axes, in plane
   px, by reading the mask's alpha back; judging a corner by eye is how the
   stale-size bug survived.
-  The canvas clears to **`#F8F8F8`**, and so does the box behind it: the field
-  the teasers sit on is a shade off the white rail beside it, which is what
-  separates the two columns without a rule between them. (The `#000000`
+  The canvas clears to **white**, and so does the box behind it, the same
+  as the rail beside it. It was `#F8F8F8`, a shade off the rail that
+  separated the two columns without a rule, until 2026-12-21, when Andy
+  asked for the grey behind the teasers to go. (The `#000000`
   backing plane is unrelated and must stay black — see the Theme section.)
   In development only, the scene is published as `window.__scene` so a
   browser-driving test can read plane scales and texture crops directly —
@@ -949,9 +972,9 @@ one filled black shape is the thumb in the navbar's toggle.
 - **the rail** (`Menu`) — white, black type, the active title marked by size
   rather than by a filled pill. The `#070707` `main` it used to sit on is
   gone;
-- **the teaser field** — `#F8F8F8`, on the canvas's clear colour and on the
-  box behind it alike. A shade off the rail, which is what separates the two
-  columns without a rule between them;
+- **the teaser field** — white, on the canvas's clear colour and on the
+  box behind it alike, the same as the rail (it was `#F8F8F8` until
+  2026-12-21);
 - **the open project** — `components/project/` plus the back / prev / next
   row in `PortfolioApp`, which lives there but is gated on `opened`. A white
   sheet with black type;

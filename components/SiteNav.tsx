@@ -152,6 +152,13 @@ export interface SiteNavProps {
   outerRef: React.Ref<HTMLDivElement>;
   /** The gutters the landing's rows use, so all three line up. */
   gutter: string;
+  /**
+   * The desktop row's side gutters in px, overriding `gutter` there: where
+   * the work list's title words begin (lib/rail's `navGutter`), so the
+   * lockup stands on the line the titles start on and Contact ends as far
+   * from the right edge. Null keeps `gutter`.
+   */
+  gutterPx: number | null;
   width: number;
   /** A narrow window: the quiet links collapse behind a hamburger, and
    *  the pill takes a line of its own under the row. */
@@ -185,6 +192,7 @@ export default function SiteNav({
   stuck,
   outerRef,
   gutter,
+  gutterPx,
   width,
   isPhone,
   height,
@@ -687,7 +695,13 @@ export default function SiteNav({
 
              It used to be four children with an equal gap between each,
              which put the pill wherever the lockup's width left it. Andy
-             asked for it centred on 2026-12-09.
+             asked for it centred on 2026-12-09, and again on 2026-12-21,
+             after equal gaps had briefly put it 56px left of centre at 1920.
+
+             The gutters either side are where the work list's title words
+             begin (`gutterPx`, lib/rail's navGutter), so the lockup stands
+             on the line the titles start on and Contact ends as far from the
+             right edge.
 
              Over an open project the pill's slot closes as it fades: a grid
              track eased from 1fr to 0fr, which (unlike a width) follows the
@@ -703,6 +717,9 @@ export default function SiteNav({
             style={{
               paddingTop: 20,
               paddingBottom: 20,
+              ...(gutterPx != null
+                ? { paddingLeft: gutterPx, paddingRight: gutterPx }
+                : null),
               gridTemplateColumns: pillGone ? "0fr auto 1fr" : "1fr auto 1fr",
               transition: `grid-template-columns ${PILL_MS}ms ${PILL_EASE}`,
             }}

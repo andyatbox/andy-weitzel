@@ -24,7 +24,7 @@ import { PageScroll } from "@/lib/PageScroll";
 import { inView, type View } from "@/lib/portfolioMeta";
 import { useViewport } from "@/lib/useViewport";
 import Menu from "./Menu";
-import { railWidth } from "@/lib/rail";
+import { navGutter, railWidth } from "@/lib/rail";
 import Gallery, { columnSlotAt, type ColumnLabelLayout } from "./Gallery";
 import ColumnLabels from "./ColumnLabels";
 import ProjectModal, { type ActiveProject } from "./project/ProjectModal";
@@ -1175,6 +1175,10 @@ export default function PortfolioApp({
   // Where the project begins: the right-hand edge of the teaser column, and
   // so also the left edge of the row of buttons that belong to it.
   const teaserCol = teaserColumn(width, isLandscape);
+  // The bar's desktop gutters, and the landing's weather row's with them:
+  // the list's own left edge, so the lockup lines up with the titles. The
+  // stacked (phone) bar keeps its own.
+  const barGutter = width < NAV_ROW_MIN ? null : navGutter(width, isLandscape);
   const menuRect = isLandscape
     ? { left: 0, top: 0, width: rail, height: regionH }
     : { left: 0, top: regionH * 0.6, width, height: regionH * 0.4 };
@@ -1250,12 +1254,12 @@ export default function PortfolioApp({
             />
           </div>
 
-          {/* The teasers' own field. The backing is the page's own near-white,
+          {/* The teasers' own field. The backing is the page's own white,
               so a frame where a texture has not yet uploaded is that rather
               than transparent. */}
           <div
             ref={galleryRef}
-            className="absolute z-10 touch-none overflow-hidden bg-[#F8F8F8]"
+            className="absolute z-10 touch-none overflow-hidden bg-white"
           >
             {/* Faded across a change of view, over the box's own backing, so
                 what is seen between the two sets is the plain field. */}
@@ -1416,6 +1420,7 @@ export default function PortfolioApp({
           height={height}
           navH={navH}
           edge={edge}
+          gutterPx={barGutter}
           // The landing's own reel runs until the page has settled on the
           // work and starts again on the way back. Two streams overlap for
           // the length of the journey, which is the price of neither of them
@@ -1436,6 +1441,7 @@ export default function PortfolioApp({
         outerRef={navOuterRef}
         stuck={stuck}
         gutter="px-12 sm:px-20 md:px-24"
+        gutterPx={barGutter}
         width={width}
         height={height}
         isPhone={width < NAV_ROW_MIN}

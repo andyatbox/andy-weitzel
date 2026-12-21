@@ -150,6 +150,7 @@ export default function AgentIntro({
   height,
   navH,
   edge,
+  gutterPx,
   reelOn,
   warp,
   entered,
@@ -162,6 +163,10 @@ export default function AgentIntro({
   navH: number;
   /** How far the two rows are held inside the window. */
   edge: number;
+  /** The navbar's side gutters in px, when it has its own (see SiteNav's
+   *  `gutterPx`): the weather row takes the same, so the landing's two rows
+   *  still start and end on the same two lines. */
+  gutterPx: number | null;
   /** False once the page has settled on the work: the stream is torn down,
    *  since nothing is looking at it and the gallery has its own to run. */
   reelOn: boolean;
@@ -495,6 +500,9 @@ export default function AgentIntro({
             right: 0,
             top: edge,
             minHeight: navH,
+            ...(gutterPx != null
+              ? { paddingLeft: gutterPx, paddingRight: gutterPx }
+              : null),
             ...rowIn(entered && hasPanel),
           }}
         >

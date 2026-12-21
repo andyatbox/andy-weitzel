@@ -373,17 +373,18 @@ export default function Gallery({
         far: 1000,
         zoom: CAMERA_ZOOM,
       }}
-      style={{ background: "#F8F8F8" }}
+      style={{ background: "#FFFFFF" }}
       onCreated={({ gl }) => onReady?.(gl.domElement)}
     >
-      {/* Canvas (gap) background — the teasers' field, near-white since the
-          work's own page went light. This is only what shows *between* the
+      {/* Canvas (gap) background — the teasers' field, white like the rail
+          beside it. It was #F8F8F8, a shade off the rail, until 2026-12-21,
+          when Andy asked for the grey behind the teasers to go. This is only what shows *between* the
           teasers: each image still sits on its own opaque black backing, so
           the additive RGB-shift channels sum against black whatever the
           canvas clears to. Painting that backing white instead clips every
           teaser to flat white; see ChannelPlanes and the gotcha in
           CLAUDE.md. */}
-      <color attach="background" args={["#F8F8F8"]} />
+      <color attach="background" args={["#FFFFFF"]} />
       {/* No remount key any more: there is one portfolio, so the scene is
           built once and lives for the session. It used to be keyed on which
           portfolio was showing, which threw away every texture on a switch. */}

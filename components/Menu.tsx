@@ -4,7 +4,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { PortfolioItem } from "@/lib/portfolios";
 import { shouldLoop, type ScrollEngine } from "@/lib/ScrollEngine";
 import type { ViewportState } from "@/lib/useViewport";
-import { railMetrics, railWidth } from "@/lib/rail";
+import {
+  FOCUS_SCALE,
+  INDEX_GAP,
+  INDEX_SIZE_EM,
+  INDEX_WIDTH_EM,
+  railMetrics,
+  railWidth,
+} from "@/lib/rail";
 
 interface MenuProps {
   /** What the navbar's toggle is showing, in order. */
@@ -41,7 +48,6 @@ interface MenuProps {
  * height — so the observer simply follows, one frame behind, by a fraction
  * of a pixel per frame.
  */
-const FOCUS_SCALE = 1.4;
 
 /**
  * The weight of the focus at `a` item-steps from the centre, and its own
@@ -141,19 +147,14 @@ export default function Menu({
   swapping,
   fadeMs,
 }: MenuProps) {
-  const isXL = viewport.width >= 1200;
-  const isLarge = viewport.width >= 992;
-  const isMedium = viewport.width >= 768;
   // Wide displays: the rail is wider than a flat quarter and spends the extra
   // on a left inset, so everything anchored to its left edge moves in by the
   // same amount and the content column keeps its width. See lib/rail.
   const rail = railMetrics(viewport.width, isLandscape);
-  const railPad = (isLarge ? 28 : 20) + rail.inset;
-  // The size the *centred* title is set at. Everything else here is that
-  // divided by FOCUS_SCALE, so the list has one type size and one scale.
-  const focusSize =
-    (isXL ? 27 : isLarge ? 23 : isMedium ? 20 : 17) + rail.fontBump;
-  const fontSize = focusSize / FOCUS_SCALE;
+  // The size the *centred* title is set at, and everything else's (that
+  // over FOCUS_SCALE): one type size and one scale, in lib/rail because the
+  // navbar's lockup is placed from them.
+  const { focusSize, fontSize } = rail;
   const baseRow = Math.round(focusSize * 1.5);
   // Vertical breathing space added to each row's measured (possibly wrapped)
   // height, so multi-line items still separate cleanly.
@@ -168,14 +169,13 @@ export default function Menu({
   const rowHeight = isLandscape
     ? Math.max(baseRow, Math.round(regionHeight / 2 / FADE_ZERO))
     : baseRow;
-  const listPadLeft = isLandscape ? railPad : 20;
+  // The navbar's lockup stands on this same line (lib/rail's navGutter).
+  const listPadLeft = rail.listLeft;
   // Prev/next chevrons dock at the list's right edge, centred on the active
   // row. The text column stops short of them, so a wrapped title can never
   // run underneath — and it stops short by its own scaled width, not its
   // resting one, or the title that matters would be the one that overlapped.
-  const chevSize = isLarge ? 34 : 30;
-  const chevInset = isLandscape ? (isLarge ? 14 : 10) + rail.chevInset : 8;
-  const chevGutter = chevSize + chevInset + 8;
+  const { chevSize, chevInset, chevGutter } = rail;
   const colWidth = Math.max(
     80,
     (isLandscape ? railWidth(viewport.width, true) : viewport.width) -
@@ -409,8 +409,9 @@ export default function Menu({
         ref={(el) => void (rowRefs.current[node.key] = el)}
         type="button"
         onClick={() => onSelectItem(node.item)}
-        className="absolute flex items-baseline gap-1.5 text-left font-medium"
+        className="absolute flex items-baseline text-left font-medium"
         style={{
+          columnGap: INDEX_GAP,
           top: `${centerY}px`,
           left: listPadLeft,
           width: colWidth,
@@ -426,8 +427,12 @@ export default function Menu({
         <span
           className="font-index shrink-0 tabular-nums text-black/40"
           // The width is in the index's *own* em, so it is the 0.95 of the
-          // title's size this wants divided by the 0.62 it is set at.
-          style={{ width: "1.53em", fontSize: "0.62em" }}
+          // title's size this wants divided by the 0.62 it is set at. The
+          // navbar's lockup is placed past it (lib/rail's titleLeft).
+          style={{
+            width: `${INDEX_WIDTH_EM}em`,
+            fontSize: `${INDEX_SIZE_EM}em`,
+          }}
         >
           {String(node.item + 1).padStart(2, "0")}
         </span>
