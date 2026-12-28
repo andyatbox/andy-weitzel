@@ -64,6 +64,11 @@ const THUMB_INSET = 4;
 const THUMB_MS = 650;
 /** Each option's own room either side of its word. */
 const OPTION_PAD = "0.95em";
+/** The least room the toggle's long labels may leave either side of
+ *  Resume, and between the lockup and the pill, before the bar falls back to
+ *  the short ones. Twice the row's own minimum gap, so the long toggle never
+ *  appears squeezed against its neighbours. */
+const LONG_MIN_GAP = 48;
 /** The toggle's opacity while a project is open and it has nothing to do:
  *  plainly off, but still legible, so it reads as the same control. */
 const PILL_OFF_OPACITY = 0.3;
@@ -382,6 +387,56 @@ export default function SiteNav({
     return () => ro.disconnect();
   }, [linkSize, width]);
 
+  // ---- the long labels, and whether the bar has room for them -------------
+  //
+  // The toggle's fuller names ("Branding & Integrated Marketing") are shown
+  // only where the desktop row can carry them with LONG_MIN_GAP to spare
+  // either side; everywhere else it keeps the short ones. Their width is read
+  // off a hidden copy (`longRef`), since it has to be known while the short
+  // set is the one on screen. Nothing the test reads depends on which set is
+  // showing — the copy, the lockup, the two links and the row's own width —
+  // so the choice cannot feed back into itself and flicker at the threshold.
+  // A phone's bar never fits them, and keeps the short set.
+  const longRef = useRef<HTMLDivElement>(null);
+  const deskRowRef = useRef<HTMLDivElement>(null);
+  const linksRef = useRef<HTMLDivElement>(null);
+  const [longFits, setLongFits] = useState(false);
+  useEffect(() => {
+    const long = longRef.current;
+    const row = deskRowRef.current;
+    const links = linksRef.current;
+    const lock = lockRef.current;
+    if (isPhone || !long || !row || !links || !lock) {
+      setLongFits(false);
+      return;
+    }
+    const test = () => {
+      const cs = getComputedStyle(row);
+      const inner =
+        row.clientWidth -
+        parseFloat(cs.paddingLeft) -
+        parseFloat(cs.paddingRight);
+      const linksW = [...links.querySelectorAll("button")].reduce(
+        (sum, b) => sum + b.offsetWidth,
+        0,
+      );
+      // The two outer tracks are equal, so the wider side's need is both's.
+      const side = Math.max(
+        lock.offsetWidth + LONG_MIN_GAP,
+        linksW + 2 * LONG_MIN_GAP,
+      );
+      setLongFits(long.offsetWidth + 2 + 2 * side <= inner);
+    };
+    test();
+    const ro = new ResizeObserver(test);
+    ro.observe(row);
+    ro.observe(long);
+    void document.fonts?.ready.then(test);
+    return () => ro.disconnect();
+  }, [isPhone, width, linkSize, gutterPx]);
+  const optionLabel = (v: (typeof VIEWS)[number]) =>
+    longFits && v.long ? v.long : v.label;
+
   const measuredPill = stuck ? sizes.work : sizes.home;
   const thumb = sizes.options[VIEWS.findIndex((v) => v.value === view)];
 
@@ -480,7 +535,7 @@ export default function SiteNav({
                 className="flex h-full items-center whitespace-nowrap transition-opacity duration-500 hover:opacity-50 aria-pressed:hover:opacity-100"
                 style={{ padding: `0 ${OPTION_PAD}` }}
               >
-                {v.label}
+                {optionLabel(v)}
               </button>
             ))}
             {/* The thumb: the same three words again in white on black, cut
@@ -505,10 +560,28 @@ export default function SiteNav({
                   className="flex h-full items-center whitespace-nowrap"
                   style={{ padding: `0 ${OPTION_PAD}` }}
                 >
-                  {v.label}
+                  {optionLabel(v)}
                 </span>
               ))}
             </div>
+          </div>
+          {/* The long labels, laid out and never seen, so their width is
+              known while the short set is the one showing (`longFits`). */}
+          <div
+            ref={longRef}
+            aria-hidden
+            className="pointer-events-none invisible absolute left-0 top-0 flex h-full w-max"
+            style={{ padding: `0 ${THUMB_INSET}px` }}
+          >
+            {VIEWS.map((v) => (
+              <span
+                key={v.value}
+                className="flex h-full items-center whitespace-nowrap"
+                style={{ padding: `0 ${OPTION_PAD}` }}
+              >
+                {v.long ?? v.label}
+              </span>
+            ))}
           </div>
         </div>
       </div>
@@ -704,6 +777,7 @@ export default function SiteNav({
              used to fade out and close its slot (a grid track eased to 0fr),
              which spread the lockup, Resume and Contact over the room. */
           <div
+            ref={deskRowRef}
             data-navrow
             className={`grid w-full items-center ${gutter}`}
             style={{
@@ -729,7 +803,7 @@ export default function SiteNav({
             <Arrive on={entered} i={1}>
               {pill}
             </Arrive>
-            <div className="flex min-w-0 items-center">
+            <div ref={linksRef} className="flex min-w-0 items-center">
               {spacer()}
               {quiet}
             </div>

@@ -352,6 +352,16 @@ shared one before adding a `duration-*`.
   thumb's edge. `THUMB_INSET` is its gap from the stroke. That copy is
   `aria-hidden`, so `innerText` of the pill reads every label twice; ask the
   buttons, whose `aria-pressed` says which is on.
+  **The labels lengthen where the bar has room** (asked for on 2026-12-28):
+  Brands becomes "Branding & Integrated Marketing" and Experiential becomes
+  "Experiential Marketing & Dev’t" (`long` in `VIEWS`), and everywhere else
+  the short words stay. `longFits` decides, from a hidden copy of the long
+  toggle (`longRef`) against the desktop row's own width: the long set is
+  used only if it leaves `LONG_MIN_GAP` (48px) between the lockup and the
+  pill and either side of Resume. Nothing it measures depends on which set
+  is showing, so it cannot flicker at the threshold. Measured: long from
+  1180px up (about 98px either side of Resume there, 175 at 1920), short at
+  1100 and below, and always short on the stacked phone bar.
   **Over an open project the toggle is visibly disabled** (`pillOff`), not
   hidden: it stays exactly where it is at `PILL_OFF_OPACITY` (0.3), takes
   no pointer (`pointer-events: none`, so no hover warp and no cursor state),
@@ -1048,7 +1058,12 @@ swapped:**
 - **Sanity CORS**: the dataset is public/read-only, no token — but the
   *browser origin* still needs to be allow-listed in the Sanity dashboard
   (sanity.io/manage, project `qdpuwnm5`) or fetches fail (blank page). Add any
-  new dev port or deploy domain there before testing.
+  new dev port or deploy domain there before testing. `localhost:3000` and
+  `localhost:5173` are both allowed (checked 2026-12-28 with a `curl -H
+  "Origin: …"` against the API, which answers with
+  `access-control-allow-origin` only for an allowed origin), so when another
+  project holds 3000, run `npm run dev -- -p 5173` rather than letting Next
+  fall back to 3001, which is blocked.
 
 ## Known gotchas worth remembering
 

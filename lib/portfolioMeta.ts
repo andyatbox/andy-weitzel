@@ -36,13 +36,25 @@ export function inPortfolio(category: string | undefined): boolean {
  * The navbar's toggle over the work: everything, or one category of it. The
  * labels are the site's own words for what the studio calls Branding & Print
  * and Interactive Experiences.
+ *
+ * `long` is the fuller name, shown only where the bar has room for it (see
+ * `longFits` in SiteNav); `label` is what it falls back to everywhere else.
+ * Asked for on 2026-12-28.
  */
 export type View = "all" | "branding-print" | "immersive-ux";
 
-export const VIEWS: readonly { value: View; label: string }[] = [
+export const VIEWS: readonly { value: View; label: string; long?: string }[] = [
   { value: "all", label: "All Work" },
-  { value: "branding-print", label: "Brands" },
-  { value: "immersive-ux", label: "Experiential" },
+  {
+    value: "branding-print",
+    label: "Brands",
+    long: "Branding & Integrated Marketing",
+  },
+  {
+    value: "immersive-ux",
+    label: "Experiential",
+    long: "Experiential Marketing & Dev’t",
+  },
 ];
 
 export function inView(item: { category: string }, view: View): boolean {
