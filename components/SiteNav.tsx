@@ -389,7 +389,7 @@ export default function SiteNav({
 
   // ---- the long labels, and whether the bar has room for them -------------
   //
-  // The toggle's fuller names ("Branding & Integrated Marketing") are shown
+  // The toggle's fuller names ("Brand Marketing & ID") are shown
   // only where the desktop row can carry them with LONG_MIN_GAP to spare
   // either side; everywhere else it keeps the short ones. Their width is read
   // off a hidden copy (`longRef`), since it has to be known while the short

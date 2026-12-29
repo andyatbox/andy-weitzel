@@ -48,12 +48,12 @@ export const VIEWS: readonly { value: View; label: string; long?: string }[] = [
   {
     value: "branding-print",
     label: "Brands",
-    long: "Branding & Integrated Marketing",
+    long: "Brand Marketing & ID",
   },
   {
     value: "immersive-ux",
     label: "Experiential",
-    long: "Experiential Marketing & Dev’t",
+    long: "Experiential Work",
   },
 ];
 

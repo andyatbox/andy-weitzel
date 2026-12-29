@@ -353,15 +353,17 @@ shared one before adding a `duration-*`.
   `aria-hidden`, so `innerText` of the pill reads every label twice; ask the
   buttons, whose `aria-pressed` says which is on.
   **The labels lengthen where the bar has room** (asked for on 2026-12-28):
-  Brands becomes "Branding & Integrated Marketing" and Experiential becomes
-  "Experiential Marketing & Dev’t" (`long` in `VIEWS`), and everywhere else
-  the short words stay. `longFits` decides, from a hidden copy of the long
+  Brands becomes "Brand Marketing & ID" and Experiential becomes
+  "Experiential Work" (`long` in `VIEWS`), and everywhere else the short
+  words stay. (They were first "Branding & Integrated Marketing" and
+  "Experiential Marketing & Dev’t", which made the pill too large — changed
+  on 2026-12-29.) `longFits` decides, from a hidden copy of the long
   toggle (`longRef`) against the desktop row's own width: the long set is
   used only if it leaves `LONG_MIN_GAP` (48px) between the lockup and the
   pill and either side of Resume. Nothing it measures depends on which set
   is showing, so it cannot flicker at the threshold. Measured: long from
-  1180px up (about 98px either side of Resume there, 175 at 1920), short at
-  1100 and below, and always short on the stacked phone bar.
+  930px up (75px either side of Resume there, 224 at 1920, a 516px pill),
+  short at 910 and below, and always short on the stacked phone bar.
   **Over an open project the toggle is visibly disabled** (`pillOff`), not
   hidden: it stays exactly where it is at `PILL_OFF_OPACITY` (0.3), takes
   no pointer (`pointer-events: none`, so no hover warp and no cursor state),
